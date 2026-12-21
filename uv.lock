@@ -102,7 +102,7 @@ wheels = [
 ]
 
 [[package]]
-name = "customer-support-agent"
+name = "pastpaper-finder"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

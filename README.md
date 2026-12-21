@@ -1,4 +1,4 @@
-# customer-support-agent
+# pastpaper-finder
 
 A simple interactive terminal chat using the DeepSeek API through the OpenAI Python SDK.
 
