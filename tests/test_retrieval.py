@@ -8,11 +8,11 @@ import retrieval
 @pytest.fixture
 def question_file(tmp_path):
     records = [
-        {"id": "example-1", "year": 2024, "question_number": 1,
+        {"id": "example-1", "year": 2024, "paper": 1, "question_number": 1,
          "question_text": "Solve 3x + 7 = 22.", "topics": ["2"], "subtopics": ["2.5"],
          "topic_names": ["Algebra and graphs"], "subtopic_names": ["Equations"],
          "skills": ["linear equations"], "solution_steps": ["Subtract 7.", "Divide by 3."]},
-        {"id": "example-2", "year": 2024, "question_number": 2,
+        {"id": "example-2", "year": 2024, "paper": 2, "question_number": 2,
          "question_text": "Find angle ABC in an isosceles triangle.",
          "topics": ["4"], "subtopics": ["4.6"], "topic_names": ["Geometry"],
          "subtopic_names": ["Angles"], "skills": ["isosceles triangles"],
@@ -29,7 +29,7 @@ def test_taxonomy_and_multi_topic_labels(tmp_path):
     assert len(taxonomy["subtopics"]) == 68
     assert taxonomy["subtopics"]["1.10"] == ("1", "Limits of accuracy")
     question = {
-        "id": "multi", "year": 2026, "question_number": 3,
+        "id": "multi", "year": 2026, "paper": 1, "question_number": 3,
         "question_text": "Find the shaded area.",
         "topics": ["4", "5"], "subtopics": ["4.4", "4.7", "5.5"],
         "topic_names": ["Geometry", "Mensuration"],
@@ -109,5 +109,44 @@ def test_practice_pool(tmp_path, question_file):
 
     pool = retrieval.practice_pool(client=None, run_turn=run_turn, questions=questions,
                                    weaknesses="equations and triangles", vectors=vectors,
-                                   embed=embed, top_k=2, batch_size=1)
+                                   embed=embed, top_k=2, batch_size=1, papers=[1, 2])
     assert [q["id"] for q in pool] == ["example-1"]
+
+
+@pytest.mark.parametrize("paper", [None, 0, 3, "1", True, 1.0])
+def test_invalid_paper_reports_line(tmp_path, question_file, paper):
+    question = retrieval.load_questions(path=question_file)["example-1"]
+    if paper is None:
+        del question["paper"]
+    else:
+        question["paper"] = paper
+    path = tmp_path / "invalid.jsonl"
+    path.write_text("\n" + json.dumps(question), encoding="utf-8")
+    with pytest.raises(ValueError, match=r"line 2: .*paper"):
+        retrieval.load_questions(path=path)
+
+
+def test_paper_selection_and_ranking(question_file, monkeypatch):
+    questions = retrieval.load_questions(path=question_file)
+    assert retrieval.load_taxonomy()["papers"] == {1: "Non-calculator", 2: "Calculator"}
+    assert set(retrieval.filter_papers(questions=questions, papers=[1, 2, 2])) == set(questions)
+    for papers in ([], [3], [True]):
+        with pytest.raises(ValueError, match="valid papers"):
+            retrieval.filter_papers(questions=questions, papers=papers)
+
+    monkeypatch.setattr(retrieval, "generate_queries", lambda **kwargs: ["query"])
+    reviewed = []
+
+    def review(**kwargs):
+        ids = [q["id"] for q in kwargs["batch"]]
+        reviewed.extend(ids)
+        return ids
+
+    monkeypatch.setattr(retrieval, "review_batch", review)
+    # Paper 2 is the best vector match, but Paper 1 must still be returned.
+    pool = retrieval.practice_pool(client=None, run_turn=None, questions=questions,
+                                   weaknesses="test", vectors={"example-1": [0, 1], "example-2": [1, 0]},
+                                   embed=lambda **kwargs: [[1, 0]], top_k=1, batch_size=2, papers=[1])
+    assert [q["id"] for q in pool] == reviewed == ["example-1"]
+    assert retrieval.practice_pool(client=None, run_turn=None, questions={}, weaknesses="test", vectors={},
+                                   embed=lambda **kwargs: [], top_k=1, batch_size=2, papers=[1]) == []

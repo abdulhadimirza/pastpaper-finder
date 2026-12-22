@@ -18,6 +18,7 @@ TAXONOMY_PATH = Path(__file__).parent / "syllabuses" / "syllabus_4024.json"
 class Question(TypedDict):
     id: str
     year: str | int
+    paper: int
     question_number: str | int
     question_text: str
     topics: list[str]
@@ -36,6 +37,7 @@ type Messages = list[ChatCompletionMessageParam]
 
 
 class Taxonomy(TypedDict):
+    papers: dict[int, str]
     topics: dict[str, str]
     subtopics: dict[str, tuple[str, str]]
 
@@ -44,6 +46,14 @@ class Taxonomy(TypedDict):
 def load_taxonomy() -> Taxonomy:
     """Load the syllabus names and subtopic parents from the shared taxonomy."""
     data = json.loads(TAXONOMY_PATH.read_text(encoding="utf-8"))
+    papers: dict[int, str] = {}
+    for paper in data["papers"]:
+        number, name = paper["number"], paper["name"]
+        if type(number) is not int or number < 1 or number in papers or not isinstance(name, str) or not name.strip():
+            raise ValueError(f"Invalid paper definition {paper}")
+        papers[number] = name
+    if not papers:
+        raise ValueError("Syllabus must define at least one paper")
     topics: dict[str, str] = {}
     subtopics: dict[str, tuple[str, str]] = {}
     for topic in data["topics"]:
@@ -56,7 +66,7 @@ def load_taxonomy() -> Taxonomy:
             if subtopic_id in subtopics or subtopic_id.split(".")[0] != topic_id:
                 raise ValueError(f"Invalid subtopic ID {subtopic_id} in taxonomy")
             subtopics[subtopic_id] = (topic_id, subtopic["name"])
-    return {"topics": topics, "subtopics": subtopics}
+    return {"papers": papers, "topics": topics, "subtopics": subtopics}
 
 
 def validate_labels(*, question: Question, taxonomy: Taxonomy) -> None:
@@ -109,6 +119,8 @@ def load_questions(*, path: str | Path) -> Questions:
                 for field in ("year", "question_number"):
                     if not isinstance(question[field], (str, int)):
                         raise TypeError(f"{field} must be a string or number")
+                if type(question["paper"]) is not int or question["paper"] not in taxonomy["papers"]:
+                    raise ValueError("paper must be an integer listed in the syllabus")
                 for field in ("skills", "solution_steps"):
                     if not isinstance(question[field], list) or not question[field] or not all(
                         isinstance(item, str) and item.strip() for item in question[field]
@@ -121,6 +133,21 @@ def load_questions(*, path: str | Path) -> Questions:
             except (KeyError, TypeError, ValueError) as error:
                 raise ValueError(f"{path}, line {line_number}: {error}") from error
     return questions
+
+
+def select_papers(*, papers: Iterable[int], taxonomy: Taxonomy) -> set[int]:
+    """Validate a nonempty selection against the syllabus."""
+    values = list(papers)
+    if not values or any(type(number) is not int or number not in taxonomy["papers"] for number in values):
+        available = ", ".join(str(number) for number in sorted(taxonomy["papers"]))
+        raise ValueError(f"Select one or more valid papers ({available})")
+    return set(values)
+
+
+def filter_papers(*, questions: Questions, papers: Iterable[int]) -> Questions:
+    """Keep only questions from the selected syllabus papers."""
+    selected = select_papers(papers=papers, taxonomy=load_taxonomy())
+    return {qid: question for qid, question in questions.items() if question["paper"] in selected}
 
 
 def retrieval_text(*, question: Question) -> str:
@@ -284,10 +311,13 @@ def review_batch(*, client: OpenAI, run_turn: TurnRunner, weaknesses: str,
 
 
 def practice_pool(*, client: OpenAI, run_turn: TurnRunner, questions: Questions, weaknesses: str,
-                  vectors: dict[str, Vector], embed: Embed, top_k: int, batch_size: int) -> list[Question]:
+                  vectors: dict[str, Vector], embed: Embed, top_k: int, batch_size: int,
+                  papers: Iterable[int]) -> list[Question]:
     """Combine search results and independently reviewed batches into the final pool."""
+    questions = filter_papers(questions=questions, papers=papers)
     if not questions:
         return []
+    vectors = {qid: vector for qid, vector in vectors.items() if qid in questions}
     queries = generate_queries(client=client, run_turn=run_turn, weaknesses=weaknesses)
     candidates = find_candidates(questions=questions, vectors=vectors, queries=queries, embed=embed, top_k=top_k)
     accepted: set[str] = set()

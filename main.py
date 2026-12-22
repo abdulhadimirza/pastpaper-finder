@@ -122,6 +122,24 @@ def main() -> int:
     return 0
 
 
+def prompt_papers(available: dict[int, str]) -> set[int]:
+    """Prompt for paper numbers, with Enter selecting every available paper."""
+    print("Available papers")
+    for number, name in sorted(available.items()):
+        print(f"  {number} · {name}")
+    while True:
+        answer = input("Select papers (e.g. 1 2; Enter for all) > ").strip()
+        if not answer:
+            return set(available)
+        try:
+            numbers = [int(value) for value in answer.replace(",", " ").split()]
+            if not numbers or not set(numbers) <= available.keys():
+                raise ValueError
+            return set(numbers)
+        except ValueError:
+            print("Enter one or more listed paper numbers.")
+
+
 def retrieval_main() -> int:
     """Run the interactive retrieval CLI and return a process exit code."""
     import argparse
@@ -133,6 +151,7 @@ def retrieval_main() -> int:
     parser.add_argument("--cache", default=".cache/question_embeddings.json")
     parser.add_argument("--top-k", type=int, default=10)
     parser.add_argument("--batch-size", type=int, default=20)
+    parser.add_argument("--papers", type=int, nargs="+", help="Paper numbers to search")
     parser.add_argument("--chat", action="store_true", help="Open the original chat")
     args = parser.parse_args()
     if args.chat:
@@ -140,9 +159,18 @@ def retrieval_main() -> int:
     if args.top_k < 1 or args.batch_size < 1:
         parser.error("--top-k and --batch-size must be positive")
     try:
+        taxonomy = retrieval.load_taxonomy()
+        papers = (retrieval.select_papers(papers=args.papers, taxonomy=taxonomy)
+                  if args.papers is not None else None)
         questions = retrieval.load_questions(path=args.data)
         if not questions:
             print("No questions found.")
+            return 0
+        if papers is None:
+            papers = prompt_papers(taxonomy["papers"])
+        questions = retrieval.filter_papers(questions=questions, papers=papers)
+        if not questions:
+            print("No questions found for the selected papers.")
             return 0
         weaknesses = input("What topics or skills do you struggle with? ").strip()
         if not weaknesses:
@@ -162,11 +190,11 @@ def retrieval_main() -> int:
         with OpenAI(api_key=api_key, base_url="https://api.deepseek.com") as client:
             pool = retrieval.practice_pool(client=client, run_turn=run_turn, questions=questions,
                                            weaknesses=weaknesses, vectors=vectors, embed=embed,
-                                           top_k=args.top_k, batch_size=args.batch_size)
+                                             top_k=args.top_k, batch_size=args.batch_size, papers=papers)
         if not pool:
             print("No highly relevant questions found.")
         for question in pool:
-            print(f"\n{question['id']} | {question['year']} | Question {question['question_number']}")
+            print(f"\n{question['id']} | {question['year']} | Paper {question['paper']} | Question {question['question_number']}")
             print(question["question_text"])
         return 0
     except (OSError, ValueError, RuntimeError, OpenAIError) as error:
