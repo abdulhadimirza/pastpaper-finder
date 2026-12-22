@@ -8,9 +8,19 @@ import main
 
 
 def test_get_date_full_flow(capsys):
+    """Check the date tool completes a full chat round.
+
+    Args:
+        capsys: Captures terminal output.
+    """
     requests = []
 
     def respond(request):
+        """Simulate tool-call and final API responses.
+
+        Args:
+            request: Incoming HTTP request.
+        """
         requests.append(json.loads(request.content))
         if len(requests) == 1:
             message = {

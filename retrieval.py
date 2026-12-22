@@ -44,7 +44,7 @@ class Taxonomy(TypedDict):
 
 @lru_cache
 def load_taxonomy() -> Taxonomy:
-    """Load the syllabus names and subtopic parents from the shared taxonomy."""
+    """Load and cache syllabus names and subtopic relationships."""
     data = json.loads(TAXONOMY_PATH.read_text(encoding="utf-8"))
     papers: dict[int, str] = {}
     for paper in data["papers"]:
@@ -70,7 +70,12 @@ def load_taxonomy() -> Taxonomy:
 
 
 def validate_labels(*, question: Question, taxonomy: Taxonomy) -> None:
-    """Check IDs, parent topics and the matching names in each question."""
+    """Check that question labels agree with the syllabus.
+
+    Args:
+        question: Question whose labels are checked.
+        taxonomy: Valid syllabus IDs and names.
+    """
     for field in ("topics", "subtopics", "topic_names", "subtopic_names"):
         values = question[field]
         if not isinstance(values, list) or not values or not all(
@@ -95,16 +100,35 @@ def validate_labels(*, question: Question, taxonomy: Taxonomy) -> None:
 
 
 class Embed(Protocol):
-    def __call__(self, *, documents: list[str]) -> Iterable[Iterable[float]]: ...
+    def __call__(self, *, documents: list[str]) -> Iterable[Iterable[float]]:
+        """Describe how to embed a list of texts.
+
+        Args:
+            documents: Texts to embed.
+        """
+        ...
 
 
 class TurnRunner(Protocol):
     def __call__(self, *, client: OpenAI, messages: Messages,
-                 tools: list[ChatCompletionToolParam], tool_map: dict[str, ToolHandler]) -> str: ...
+                 tools: list[ChatCompletionToolParam], tool_map: dict[str, ToolHandler]) -> str:
+        """Describe how to run a chat turn.
+
+        Args:
+            client: API client for requests.
+            messages: Conversation history.
+            tools: Tool schemas to expose.
+            tool_map: Implementations of the exposed tools.
+        """
+        ...
 
 
 def load_questions(*, path: str | Path) -> Questions:
-    """Read JSONL into an ID-indexed mapping, reporting invalid records with line numbers."""
+    """Read and validate questions from a JSONL file.
+
+    Args:
+        path: Path to the question file.
+    """
     questions: Questions = {}
     taxonomy = load_taxonomy()
     with Path(path).open(encoding="utf-8") as source:
@@ -136,7 +160,12 @@ def load_questions(*, path: str | Path) -> Questions:
 
 
 def select_papers(*, papers: Iterable[int], taxonomy: Taxonomy) -> set[int]:
-    """Validate a nonempty selection against the syllabus."""
+    """Validate a nonempty paper selection against the syllabus.
+
+    Args:
+        papers: Requested paper numbers.
+        taxonomy: Valid syllabus IDs and names.
+    """
     values = list(papers)
     if not values or any(type(number) is not int or number not in taxonomy["papers"] for number in values):
         available = ", ".join(str(number) for number in sorted(taxonomy["papers"]))
@@ -145,13 +174,22 @@ def select_papers(*, papers: Iterable[int], taxonomy: Taxonomy) -> set[int]:
 
 
 def filter_papers(*, questions: Questions, papers: Iterable[int]) -> Questions:
-    """Keep only questions from the selected syllabus papers."""
+    """Keep questions from the selected papers.
+
+    Args:
+        questions: Questions indexed by ID.
+        papers: Requested paper numbers.
+    """
     selected = select_papers(papers=papers, taxonomy=load_taxonomy())
     return {qid: question for qid, question in questions.items() if question["paper"] in selected}
 
 
 def retrieval_text(*, question: Question) -> str:
-    """Build the text embedded for a question at runtime."""
+    """Build the text used to embed a question.
+
+    Args:
+        question: Question supplying topics, skills and solution steps.
+    """
     return json.dumps(
         {"topics": question["topic_names"], "subtopics": question["subtopic_names"],
          "skills": question["skills"], "solution_steps": question["solution_steps"]},
@@ -161,7 +199,14 @@ def retrieval_text(*, question: Question) -> str:
 
 def cached_vectors(*, questions: Questions, cache_path: str | Path,
                    model_name: str, embed: Embed) -> dict[str, Vector]:
-    """Reuse vectors by model and retrieval text, embedding only missing texts."""
+    """Reuse cached embeddings and compute missing vectors.
+
+    Args:
+        questions: Questions indexed by ID.
+        cache_path: Path to the vector cache.
+        model_name: Embedding model identifier for cache keys.
+        embed: Function that embeds text.
+    """
     path = Path(cache_path)
     cache = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     vectors: dict[str, Vector] = {}
@@ -183,7 +228,12 @@ def cached_vectors(*, questions: Questions, cache_path: str | Path,
 
 
 def cosine(*, left: Vector, right: Vector) -> float:
-    """Compare vector directions, returning zero when either vector has zero length."""
+    """Measure vector similarity, returning zero for zero vectors.
+
+    Args:
+        left: First vector.
+        right: Second vector.
+    """
     if len(left) != len(right):
         raise ValueError("Embedding dimensions differ")
     denominator = math.sqrt(sum(x * x for x in left) * sum(x * x for x in right))
@@ -192,7 +242,15 @@ def cosine(*, left: Vector, right: Vector) -> float:
 
 def find_candidates(*, questions: Questions, vectors: dict[str, Vector], queries: list[str],
                     embed: Embed, top_k: int) -> list[Question]:
-    """Take the top K matches per query and return each question once."""
+    """Collect unique top matches for each query.
+
+    Args:
+        questions: Questions indexed by ID.
+        vectors: Question embeddings indexed by ID.
+        queries: Search texts to embed.
+        embed: Function that embeds text.
+        top_k: Maximum matches per query.
+    """
     found: dict[str, Question] = {}
     for query_vector in embed(documents=queries):
         query = list(query_vector)
@@ -203,6 +261,13 @@ def find_candidates(*, questions: Questions, vectors: dict[str, Vector], queries
 
 
 def tool_definition(*, name: str, description: str, properties: ToolProperties) -> list[ChatCompletionToolParam]:
+    """Build a tool schema for structured submissions.
+
+    Args:
+        name: Tool name.
+        description: Description shown to the model.
+        properties: Tool argument schemas.
+    """
     return [{
         "type": "function",
         "function": {
@@ -220,20 +285,24 @@ def tool_definition(*, name: str, description: str, properties: ToolProperties) 
 
 def submit(*, client: OpenAI, run_turn: TurnRunner, prompt: str, name: str,
            properties: ToolProperties, handler: Callable[..., list[str]]) -> list[str]:
-    """Ask DeepSeek to submit structured data through a named tool.
+    """Collect a structured model submission through a validation handler.
 
-    The prompt tells the model what to produce. The tool name and property
-    schemas describe the arguments it should send. The registered capture
-    function forwards those arguments to the handler for validation and
-    stores its return value locally.
-
-    The conversation runner handles the API exchange. Return the processed
-    submission, or raise RuntimeError if the model never submits valid data.
-    An empty list is a valid submission when the handler permits it.
+    Args:
+        client: API client for requests.
+        run_turn: Function that runs the conversation.
+        prompt: Instructions for the model.
+        name: Tool name.
+        properties: Tool argument schemas.
+        handler: Validates and processes submitted arguments.
     """
     results: list[list[str]] = []
 
     def capture(**kwargs: list[str]) -> dict[str, bool]:
+        """Store the processed submission and acknowledge it.
+
+        Args:
+            kwargs: Arguments supplied for processing.
+        """
         if results:
             raise ValueError("Submit once only")
         results.append(handler(**kwargs))
@@ -254,16 +323,33 @@ def submit(*, client: OpenAI, run_turn: TurnRunner, prompt: str, name: str,
 
 
 def string_list(*, value: object) -> list[str]:
+    """Validate and trim a list of strings.
+
+    Args:
+        value: Object expected to contain strings.
+    """
     if not isinstance(value, list) or not all(isinstance(x, str) and x.strip() for x in value):
         raise ValueError("Expected a list of nonempty strings")
     return [x.strip() for x in value]
 
 
 def generate_queries(*, client: OpenAI, run_turn: TurnRunner, weaknesses: str) -> list[str]:
-    """Ask DeepSeek for distinct queries covering individual and combined weaknesses."""
+    """Generate search queries for the student's weaknesses.
+
+    Args:
+        client: API client for requests.
+        run_turn: Function that runs the conversation.
+        weaknesses: Student's description of their weaknesses.
+    """
     array: dict[str, object] = {"type": "array", "items": {"type": "string"}}
 
     def collect(*, individual: list[str], combined: list[str]) -> list[str]:
+        """Validate and deduplicate generated queries.
+
+        Args:
+            individual: Queries for individual weaknesses.
+            combined: Queries combining weaknesses.
+        """
         queries = string_list(value=individual) + string_list(value=combined)
         if not queries:
             raise ValueError("No search queries submitted")
@@ -285,10 +371,22 @@ def generate_queries(*, client: OpenAI, run_turn: TurnRunner, weaknesses: str) -
 
 def review_batch(*, client: OpenAI, run_turn: TurnRunner, weaknesses: str,
                  batch: list[Question]) -> list[str]:
-    """Return the IDs DeepSeek accepts from this batch, allowing an empty selection."""
+    """Select highly relevant question IDs from a batch.
+
+    Args:
+        client: API client for requests.
+        run_turn: Function that runs the conversation.
+        weaknesses: Student's description of their weaknesses.
+        batch: Questions to review.
+    """
     allowed = {question["id"] for question in batch}
 
     def collect(*, accepted_ids: list[str]) -> list[str]:
+        """Validate and deduplicate the accepted IDs.
+
+        Args:
+            accepted_ids: IDs submitted by the model.
+        """
         ids = string_list(value=accepted_ids)
         if not set(ids) <= allowed:
             raise ValueError("Selected ID is outside this batch")
@@ -313,7 +411,19 @@ def review_batch(*, client: OpenAI, run_turn: TurnRunner, weaknesses: str,
 def practice_pool(*, client: OpenAI, run_turn: TurnRunner, questions: Questions, weaknesses: str,
                   vectors: dict[str, Vector], embed: Embed, top_k: int, batch_size: int,
                   papers: Iterable[int]) -> list[Question]:
-    """Combine search results and independently reviewed batches into the final pool."""
+    """Retrieve and review questions for the student's practice pool.
+
+    Args:
+        client: API client for requests.
+        run_turn: Function that runs the conversation.
+        questions: Questions indexed by ID.
+        weaknesses: Student's description of their weaknesses.
+        vectors: Question embeddings indexed by ID.
+        embed: Function that embeds text.
+        top_k: Maximum matches per query.
+        batch_size: Number of questions per review.
+        papers: Requested paper numbers.
+    """
     questions = filter_papers(questions=questions, papers=papers)
     if not questions:
         return []

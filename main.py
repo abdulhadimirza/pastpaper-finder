@@ -16,6 +16,7 @@ ENV_FILE = Path(__file__).with_name(".env")
 
 
 def get_date() -> str:
+    """Return the local date for the date tool."""
     return date.today().isoformat()
 
 
@@ -33,7 +34,12 @@ TOOL_MAP: dict[str, ToolHandler] = {"get_date": get_date}
 
 
 def print_exchange(label: str, value: object) -> None:
-    """Show the full conversation payload in the terminal."""
+    """Display an exchange for debugging.
+
+    Args:
+        label: Heading for the payload.
+        value: Value to process.
+    """
     print(f"\n--- {label} ---", flush=True)
     print(json.dumps(value, indent=2, ensure_ascii=False, default=str), flush=True)
 
@@ -41,7 +47,14 @@ def print_exchange(label: str, value: object) -> None:
 def run_turn(*, client: OpenAI, messages: Messages,
              tools: list[ChatCompletionToolParam] | None = None,
              tool_map: dict[str, Callable[..., object]] | None = None) -> str:
-    """Run up to ten tool rounds, updating messages in place with model and tool responses."""
+    """Run a chat turn until the model finishes calling tools.
+
+    Args:
+        client: API client for requests.
+        messages: Conversation history.
+        tools: Tool schemas to expose.
+        tool_map: Implementations of the exposed tools.
+    """
     tools = TOOLS if tools is None else tools
     tool_map = TOOL_MAP if tool_map is None else tool_map
     for round_number in range(1, 11):
@@ -78,11 +91,13 @@ def run_turn(*, client: OpenAI, messages: Messages,
 
 
 def get_api_key() -> str:
+    """Load the DeepSeek API key from the environment."""
     load_dotenv(ENV_FILE, override=False)
     return os.environ.get("DEEPSEEK_API_KEY", "").strip()
 
 
 def main() -> int:
+    """Run the interactive chat and return its exit code."""
     try:
         api_key = get_api_key()
     except OSError as error:
@@ -123,7 +138,11 @@ def main() -> int:
 
 
 def prompt_papers(available: dict[int, str]) -> set[int]:
-    """Prompt for paper numbers, with Enter selecting every available paper."""
+    """Ask the user which papers to search.
+
+    Args:
+        available: Paper numbers and their display names.
+    """
     print("Available papers")
     for number, name in sorted(available.items()):
         print(f"  {number} · {name}")
@@ -141,7 +160,7 @@ def prompt_papers(available: dict[int, str]) -> set[int]:
 
 
 def retrieval_main() -> int:
-    """Run the interactive retrieval CLI and return a process exit code."""
+    """Run the interactive retrieval CLI and return its exit code."""
     import argparse
 
     import retrieval
@@ -184,6 +203,11 @@ def retrieval_main() -> int:
 
         model = TextEmbedding(model_name=retrieval.MODEL, cache_dir=".cache/fastembed")
         def embed(*, documents: list[str]) -> list[list[float]]:
+            """Embed text using the local model.
+
+            Args:
+                documents: Texts to embed.
+            """
             return [[float(value) for value in vector] for vector in model.embed(documents=documents)]
         vectors = retrieval.cached_vectors(questions=questions, cache_path=args.cache, model_name=retrieval.MODEL,
                                            embed=embed)

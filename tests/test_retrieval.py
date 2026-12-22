@@ -7,6 +7,11 @@ import retrieval
 
 @pytest.fixture
 def question_file(tmp_path):
+    """Create a JSONL file of sample questions.
+
+    Args:
+        tmp_path: Temporary test directory.
+    """
     records = [
         {"id": "example-1", "year": 2024, "paper": 1, "question_number": 1,
          "question_text": "Solve 3x + 7 = 22.", "topics": ["2"], "subtopics": ["2.5"],
@@ -24,6 +29,11 @@ def question_file(tmp_path):
 
 
 def test_taxonomy_and_multi_topic_labels(tmp_path):
+    """Check taxonomy and multi-topic labels survive loading.
+
+    Args:
+        tmp_path: Temporary test directory.
+    """
     taxonomy = retrieval.load_taxonomy()
     assert len(taxonomy["topics"]) == 9
     assert len(taxonomy["subtopics"]) == 68
@@ -56,6 +66,15 @@ def test_taxonomy_and_multi_topic_labels(tmp_path):
     ("topics", [2], "nonempty list of strings"),
 ])
 def test_invalid_labels_report_line(tmp_path, question_file, field, value, error):
+    """Check invalid labels report the source line.
+
+    Args:
+        tmp_path: Temporary test directory.
+        question_file: Sample question file.
+        field: Label field to change.
+        value: Value to process.
+        error: Expected error text.
+    """
     question = retrieval.load_questions(path=question_file)["example-1"]
     question[field] = value
     path = tmp_path / "invalid.jsonl"
@@ -65,11 +84,22 @@ def test_invalid_labels_report_line(tmp_path, question_file, field, value, error
 
 
 def test_cache_invalidates_when_retrieval_text_changes(tmp_path, question_file):
+    """Check changed retrieval text invalidates cached vectors.
+
+    Args:
+        tmp_path: Temporary test directory.
+        question_file: Sample question file.
+    """
     questions = retrieval.load_questions(path=question_file)
     question = questions["example-1"]
     calls = []
 
     def embed(*, documents):
+        """Track embedding calls and supply a fixed vector.
+
+        Args:
+            documents: Texts to record and embed.
+        """
         calls.extend(documents)
         return [[1.0, 0.0] for _ in documents]
 
@@ -84,10 +114,21 @@ def test_cache_invalidates_when_retrieval_text_changes(tmp_path, question_file):
 
 
 def test_practice_pool(tmp_path, question_file):
+    """Check the pool includes only reviewed matches.
+
+    Args:
+        tmp_path: Temporary test directory.
+        question_file: Sample question file.
+    """
     questions = retrieval.load_questions(path=question_file)
     calls = []
 
     def embed(*, documents: list[str]) -> list[list[float]]:
+        """Supply deterministic embeddings for pool selection.
+
+        Args:
+            documents: Texts to embed.
+        """
         calls.extend(documents)
         return [[1.0, 0.0] for _ in documents]
 
@@ -98,6 +139,14 @@ def test_practice_pool(tmp_path, question_file):
 
     def run_turn(*, client: object, messages: retrieval.Messages,
                  tools: list[dict[str, object]], tool_map: dict[str, retrieval.ToolHandler]) -> str:
+        """Simulate query generation and question review.
+
+        Args:
+            client: API client for requests.
+            messages: Conversation history.
+            tools: Tool schemas to expose.
+            tool_map: Implementations of the exposed tools.
+        """
         name = tools[0]["function"]["name"]
         if name == "submit_queries":
             tool_map[name](individual=["equations"], combined=["triangles"])
@@ -115,6 +164,13 @@ def test_practice_pool(tmp_path, question_file):
 
 @pytest.mark.parametrize("paper", [None, 0, 3, "1", True, 1.0])
 def test_invalid_paper_reports_line(tmp_path, question_file, paper):
+    """Check invalid paper values report the source line.
+
+    Args:
+        tmp_path: Temporary test directory.
+        question_file: Sample question file.
+        paper: Invalid paper value.
+    """
     question = retrieval.load_questions(path=question_file)["example-1"]
     if paper is None:
         del question["paper"]
@@ -127,6 +183,12 @@ def test_invalid_paper_reports_line(tmp_path, question_file, paper):
 
 
 def test_paper_selection_and_ranking(question_file, monkeypatch):
+    """Check paper filtering occurs before ranking.
+
+    Args:
+        question_file: Sample question file.
+        monkeypatch: Replaces dependencies for the test.
+    """
     questions = retrieval.load_questions(path=question_file)
     assert retrieval.load_taxonomy()["papers"] == {1: "Non-calculator", 2: "Calculator"}
     assert set(retrieval.filter_papers(questions=questions, papers=[1, 2, 2])) == set(questions)
@@ -138,6 +200,11 @@ def test_paper_selection_and_ranking(question_file, monkeypatch):
     reviewed = []
 
     def review(**kwargs):
+        """Record the IDs sent for review.
+
+        Args:
+            kwargs: Arguments supplied for processing.
+        """
         ids = [q["id"] for q in kwargs["batch"]]
         reviewed.extend(ids)
         return ids
