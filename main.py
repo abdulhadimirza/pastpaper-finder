@@ -32,13 +32,20 @@ TOOLS: list[ChatCompletionToolParam] = [
 TOOL_MAP: dict[str, ToolHandler] = {"get_date": get_date}
 
 
+def print_exchange(label: str, value: object) -> None:
+    """Show the full conversation payload in the terminal."""
+    print(f"\n--- {label} ---", flush=True)
+    print(json.dumps(value, indent=2, ensure_ascii=False, default=str), flush=True)
+
+
 def run_turn(*, client: OpenAI, messages: Messages,
              tools: list[ChatCompletionToolParam] | None = None,
              tool_map: dict[str, Callable[..., object]] | None = None) -> str:
     """Run up to ten tool rounds, updating messages in place with model and tool responses."""
     tools = TOOLS if tools is None else tools
     tool_map = TOOL_MAP if tool_map is None else tool_map
-    for _ in range(10):
+    for round_number in range(1, 11):
+        print_exchange(f"LLM request {round_number} · messages", messages)
         response = client.chat.completions.create(
             model="deepseek-flash",
             messages=messages,
@@ -48,6 +55,7 @@ def run_turn(*, client: OpenAI, messages: Messages,
             extra_body={"thinking": {"type": "enabled"}},
         )
         message = response.choices[0].message
+        print_exchange(f"LLM response {round_number}", message.model_dump(exclude_none=True))
         # Keep the entire message, including DeepSeek's reasoning_content.
         messages.append(cast(ChatCompletionMessageParam, message.model_dump(exclude_none=True)))
         if not message.tool_calls:
@@ -63,6 +71,7 @@ def run_turn(*, client: OpenAI, messages: Messages,
                 content = json.dumps({"result": result})
             except (KeyError, TypeError, ValueError) as error:
                 content = json.dumps({"error": str(error)})
+            print_exchange(f"Tool result · {call.function.name}", json.loads(content))
             messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
 
     raise RuntimeError("Too many tool calls.")

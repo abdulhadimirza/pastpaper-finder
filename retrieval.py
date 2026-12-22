@@ -192,7 +192,8 @@ def generate_queries(*, client: OpenAI, run_turn: TurnRunner, weaknesses: str) -
         client=client,
         run_turn=run_turn,
         prompt="Generate concise subject search queries for each student weakness and for meaningful "
-               "combinations of weaknesses. Only combine topics when useful. Student input: "
+               "combinations of weaknesses. These queries are matched against question skills and solution steps, "
+               "so include only mathematical concepts and relationships. Student input: "
                + json.dumps(weaknesses),
         name="submit_queries",
         properties={"individual": array, "combined": array},

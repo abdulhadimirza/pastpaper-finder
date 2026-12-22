@@ -7,7 +7,7 @@ from openai import OpenAI
 import main
 
 
-def test_get_date_full_flow():
+def test_get_date_full_flow(capsys):
     requests = []
 
     def respond(request):
@@ -37,3 +37,11 @@ def test_get_date_full_flow():
     result = requests[1]["messages"][2]
     assert result["tool_call_id"] == "call_1"
     assert json.loads(result["content"]) == {"result": date.today().isoformat()}
+    output = capsys.readouterr().out
+    assert "LLM request 1" in output
+    assert "LLM response 1" in output
+    assert "first step" in output
+    assert "Tool result · get_date" in output
+    assert "LLM request 2" in output
+    assert "LLM response 2" in output
+    assert "Done" in output
