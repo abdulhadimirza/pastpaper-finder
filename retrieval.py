@@ -16,17 +16,17 @@ TAXONOMY_PATH = Path(__file__).parent / "syllabuses" / "syllabus_4024.json"
 
 
 class Question(TypedDict):
-    id: str
-    year: str | int
-    paper: int
-    question_number: str | int
-    question_text: str
-    topics: list[str]
-    subtopics: list[str]
-    topic_names: list[str]
-    subtopic_names: list[str]
-    skills: list[str]
-    solution_steps: list[str]
+    id: str  # Unique identifier used to retrieve and review this question.
+    year: str | int  # Year the past paper was examined.
+    paper: int  # Syllabus paper number, used to filter questions.
+    question_number: str | int  # Question number as shown on the paper.
+    question_text: str  # Full question prompt, including any diagram description.
+    topics: list[str]  # IDs of the syllabus topics tested by the question.
+    subtopics: list[str]  # IDs of the more specific syllabus areas tested.
+    topic_names: list[str]  # Syllabus names corresponding to topics, in order.
+    subtopic_names: list[str]  # Syllabus names corresponding to subtopics, in order.
+    skills: list[str]  # Specific skills needed to solve the question.
+    solution_steps: list[str]  # Ordered steps for solving the question.
 
 
 type Questions = dict[str, Question]
