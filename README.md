@@ -27,13 +27,17 @@ Use `--cache PATH` to change the embedding cache location. Use `--chat` for the 
 
 ## Question data
 
-Edit `data/o_level_maths.jsonl`. Each line is one JSON object with `id`, `year`, `question_number`, `question_text`, `skills` and `solution_steps`. IDs must be unique. Put diagram descriptions inside `question_text` in the order they should appear. Use JSON's `\n` escape for line breaks.
+Edit `data/o_level_maths.jsonl`. Each line is one JSON object. IDs must be unique. Put diagram descriptions inside `question_text` in the order they should appear. Use JSON's `\n` escape for line breaks.
+
+Use `syllabuses/syllabus_4024.json` for official syllabus IDs and names. The `syllabuses` directory can hold files for additional subjects. `topics` and `subtopics` contain string IDs, and `topic_names` and `subtopic_names` contain the corresponding names in the same order. Include all parent topics for the selected subtopics. `skills` describes the specific techniques used. `solution_steps` contains the steps needed to solve the question.
 
 ```json
-{"id":"example-1","year":2024,"question_number":1,"question_text":"Triangle ABC is shown below.\n[Diagram: AB = AC, angle BAC = 40 degrees.]\nFind angle ABC.","skills":["isosceles triangles"],"solution_steps":["The base angles are equal.","Divide 140 degrees by 2 to get 70 degrees."]}
+{"id":"example-1","year":2024,"question_number":1,"question_text":"Triangle ABC is shown below.\n[Diagram: AB = AC, angle BAC = 40 degrees.]\nFind angle ABC.","topics":["4"],"subtopics":["4.6"],"topic_names":["Geometry"],"subtopic_names":["Angles"],"skills":["isosceles triangles"],"solution_steps":["The base angles are equal.","Divide 140 degrees by 2 to get 70 degrees."]}
 ```
 
-Use a different dataset path for another subject. The practice pool displays question text and metadata. Solutions remain in the data and are included in the DeepSeek review.
+The loader checks IDs, names and parent relationships against the taxonomy. Existing JSONL files need the new fields before loading. `retrieval_text()` constructs embedding text at runtime from names, skills and solution steps. The embedding cache is keyed by model and text, so changed text is embedded again.
+
+Use `--data PATH` for another 4024 dataset. The practice pool displays question text and metadata. Solutions remain in the data and are included in the DeepSeek review.
 
 ## Tests
 

@@ -1,0 +1,92 @@
+{
+  "syllabus": "Cambridge O Level Mathematics 4024",
+  "years": "2025–2027",
+  "topics": [
+    {"id":"1","name":"Number","subtopics":[
+      {"id":"1.1","name":"Types of number"},
+      {"id":"1.2","name":"Sets"},
+      {"id":"1.3","name":"Powers and roots"},
+      {"id":"1.4","name":"Fractions, decimals and percentages"},
+      {"id":"1.5","name":"Ordering"},
+      {"id":"1.6","name":"The four operations"},
+      {"id":"1.7","name":"Indices I"},
+      {"id":"1.8","name":"Standard form"},
+      {"id":"1.9","name":"Estimation"},
+      {"id":"1.10","name":"Limits of accuracy"},
+      {"id":"1.11","name":"Ratio and proportion"},
+      {"id":"1.12","name":"Rates"},
+      {"id":"1.13","name":"Percentages"},
+      {"id":"1.14","name":"Using a calculator"},
+      {"id":"1.15","name":"Time"},
+      {"id":"1.16","name":"Money"},
+      {"id":"1.17","name":"Exponential growth and decay"},
+      {"id":"1.18","name":"Surds"}
+    ]},
+    {"id":"2","name":"Algebra and graphs","subtopics":[
+      {"id":"2.1","name":"Introduction to algebra"},
+      {"id":"2.2","name":"Algebraic manipulation"},
+      {"id":"2.3","name":"Algebraic fractions"},
+      {"id":"2.4","name":"Indices II"},
+      {"id":"2.5","name":"Equations"},
+      {"id":"2.6","name":"Inequalities"},
+      {"id":"2.7","name":"Sequences"},
+      {"id":"2.8","name":"Proportion"},
+      {"id":"2.9","name":"Graphs in practical situations"},
+      {"id":"2.10","name":"Graphs of functions"},
+      {"id":"2.11","name":"Sketching curves"},
+      {"id":"2.12","name":"Functions"}
+    ]},
+    {"id":"3","name":"Coordinate geometry","subtopics":[
+      {"id":"3.1","name":"Coordinates"},
+      {"id":"3.2","name":"Drawing linear graphs"},
+      {"id":"3.3","name":"Gradient of linear graphs"},
+      {"id":"3.4","name":"Length and midpoint"},
+      {"id":"3.5","name":"Equations of linear graphs"},
+      {"id":"3.6","name":"Parallel lines"},
+      {"id":"3.7","name":"Perpendicular lines"}
+    ]},
+    {"id":"4","name":"Geometry","subtopics":[
+      {"id":"4.1","name":"Geometrical terms"},
+      {"id":"4.2","name":"Geometrical constructions"},
+      {"id":"4.3","name":"Scale drawings"},
+      {"id":"4.4","name":"Similarity"},
+      {"id":"4.5","name":"Symmetry"},
+      {"id":"4.6","name":"Angles"},
+      {"id":"4.7","name":"Circle theorems I"},
+      {"id":"4.8","name":"Circle theorems II"}
+    ]},
+    {"id":"5","name":"Mensuration","subtopics":[
+      {"id":"5.1","name":"Units of measure"},
+      {"id":"5.2","name":"Area and perimeter"},
+      {"id":"5.3","name":"Circles, arcs and sectors"},
+      {"id":"5.4","name":"Surface area and volume"},
+      {"id":"5.5","name":"Compound shapes and parts of shapes"}
+    ]},
+    {"id":"6","name":"Trigonometry","subtopics":[
+      {"id":"6.1","name":"Pythagoras’ theorem"},
+      {"id":"6.2","name":"Right-angled triangles"},
+      {"id":"6.3","name":"Non-right-angled triangles"},
+      {"id":"6.4","name":"Pythagoras’ theorem and trigonometry in 3D"}
+    ]},
+    {"id":"7","name":"Transformations and vectors","subtopics":[
+      {"id":"7.1","name":"Transformations"},
+      {"id":"7.2","name":"Vectors in two dimensions"},
+      {"id":"7.3","name":"Magnitude of a vector"},
+      {"id":"7.4","name":"Vector geometry"}
+    ]},
+    {"id":"8","name":"Probability","subtopics":[
+      {"id":"8.1","name":"Introduction to probability"},
+      {"id":"8.2","name":"Relative and expected frequencies"},
+      {"id":"8.3","name":"Probability of combined events"}
+    ]},
+    {"id":"9","name":"Statistics","subtopics":[
+      {"id":"9.1","name":"Classifying statistical data"},
+      {"id":"9.2","name":"Interpreting statistical data"},
+      {"id":"9.3","name":"Averages and measures of spread"},
+      {"id":"9.4","name":"Statistical charts and diagrams"},
+      {"id":"9.5","name":"Scatter diagrams"},
+      {"id":"9.6","name":"Cumulative frequency diagrams"},
+      {"id":"9.7","name":"Histograms"}
+    ]}
+  ]
+}

@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 from collections.abc import Callable, Iterable
+from functools import lru_cache
 from pathlib import Path
 from typing import Protocol, TypedDict
 
@@ -11,6 +12,7 @@ from openai import OpenAI
 from openai.types.chat import ChatCompletionMessageParam, ChatCompletionToolParam
 
 MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+TAXONOMY_PATH = Path(__file__).parent / "syllabuses" / "syllabus_4024.json"
 
 
 class Question(TypedDict):
@@ -18,6 +20,10 @@ class Question(TypedDict):
     year: str | int
     question_number: str | int
     question_text: str
+    topics: list[str]
+    subtopics: list[str]
+    topic_names: list[str]
+    subtopic_names: list[str]
     skills: list[str]
     solution_steps: list[str]
 
@@ -27,6 +33,55 @@ type Vector = list[float]
 type ToolProperties = dict[str, dict[str, object]]
 type ToolHandler = Callable[..., object]
 type Messages = list[ChatCompletionMessageParam]
+
+
+class Taxonomy(TypedDict):
+    topics: dict[str, str]
+    subtopics: dict[str, tuple[str, str]]
+
+
+@lru_cache
+def load_taxonomy() -> Taxonomy:
+    """Load the syllabus names and subtopic parents from the shared taxonomy."""
+    data = json.loads(TAXONOMY_PATH.read_text(encoding="utf-8"))
+    topics: dict[str, str] = {}
+    subtopics: dict[str, tuple[str, str]] = {}
+    for topic in data["topics"]:
+        topic_id = topic["id"]
+        if topic_id in topics:
+            raise ValueError(f"Duplicate topic ID {topic_id} in taxonomy")
+        topics[topic_id] = topic["name"]
+        for subtopic in topic["subtopics"]:
+            subtopic_id = subtopic["id"]
+            if subtopic_id in subtopics or subtopic_id.split(".")[0] != topic_id:
+                raise ValueError(f"Invalid subtopic ID {subtopic_id} in taxonomy")
+            subtopics[subtopic_id] = (topic_id, subtopic["name"])
+    return {"topics": topics, "subtopics": subtopics}
+
+
+def validate_labels(*, question: Question, taxonomy: Taxonomy) -> None:
+    """Check IDs, parent topics and the matching names in each question."""
+    for field in ("topics", "subtopics", "topic_names", "subtopic_names"):
+        values = question[field]
+        if not isinstance(values, list) or not values or not all(
+            isinstance(value, str) and value.strip() for value in values
+        ):
+            raise ValueError(f"{field} must be a nonempty list of strings")
+        if len(values) != len(set(values)):
+            raise ValueError(f"{field} must not contain duplicates")
+    for topic_id in question["topics"]:
+        if topic_id not in taxonomy["topics"]:
+            raise ValueError(f"Unknown topic ID {topic_id}")
+    for subtopic_id in question["subtopics"]:
+        if subtopic_id not in taxonomy["subtopics"]:
+            raise ValueError(f"Unknown subtopic ID {subtopic_id}")
+    parents = {taxonomy["subtopics"][sid][0] for sid in question["subtopics"]}
+    if set(question["topics"]) != parents:
+        raise ValueError("topics must match the parents of subtopics")
+    if question["topic_names"] != [taxonomy["topics"][tid] for tid in question["topics"]]:
+        raise ValueError("topic_names must match topics in order")
+    if question["subtopic_names"] != [taxonomy["subtopics"][sid][1] for sid in question["subtopics"]]:
+        raise ValueError("subtopic_names must match subtopics in order")
 
 
 class Embed(Protocol):
@@ -41,6 +96,7 @@ class TurnRunner(Protocol):
 def load_questions(*, path: str | Path) -> Questions:
     """Read JSONL into an ID-indexed mapping, reporting invalid records with line numbers."""
     questions: Questions = {}
+    taxonomy = load_taxonomy()
     with Path(path).open(encoding="utf-8") as source:
         for line_number, line in enumerate(source, 1):
             if not line.strip():
@@ -58,6 +114,7 @@ def load_questions(*, path: str | Path) -> Questions:
                         isinstance(item, str) and item.strip() for item in question[field]
                     ):
                         raise ValueError(f"{field} must be a nonempty list of strings")
+                validate_labels(question=question, taxonomy=taxonomy)
                 if question["id"] in questions:
                     raise ValueError(f"duplicate ID {question['id']}")
                 questions[question["id"]] = question
@@ -66,22 +123,24 @@ def load_questions(*, path: str | Path) -> Questions:
     return questions
 
 
-def method_text(*, question: Question) -> str:
+def retrieval_text(*, question: Question) -> str:
+    """Build the text embedded for a question at runtime."""
     return json.dumps(
-        {"skills": question["skills"], "solution_steps": question["solution_steps"]},
+        {"topics": question["topic_names"], "subtopics": question["subtopic_names"],
+         "skills": question["skills"], "solution_steps": question["solution_steps"]},
         ensure_ascii=False,
     )
 
 
 def cached_vectors(*, questions: Questions, cache_path: str | Path,
                    model_name: str, embed: Embed) -> dict[str, Vector]:
-    """Reuse vectors by model and method text, embedding only missing methods."""
+    """Reuse vectors by model and retrieval text, embedding only missing texts."""
     path = Path(cache_path)
     cache = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     vectors: dict[str, Vector] = {}
     cache_changed = False
     for qid, question in questions.items():
-        source = method_text(question=question)
+        source = retrieval_text(question=question)
         key = hashlib.sha256((model_name + "\0" + source).encode()).hexdigest()
         if key not in cache:
             vector = next(iter(embed(documents=[source])))
@@ -187,9 +246,10 @@ def generate_queries(*, client: OpenAI, run_turn: TurnRunner, weaknesses: str) -
         client=client,
         run_turn=run_turn,
         prompt="Generate concise subject search queries for each student weakness and for meaningful "
-               "combinations of weaknesses. These queries are matched against question skills and solution steps, "
-               "so include only mathematical concepts and relationships. Student input: "
-               + json.dumps(weaknesses),
+               "combinations of weaknesses. These queries are matched against topic names, subtopic names, "
+               "skills and solution steps. Use the syllabus names where relevant and include specific "
+               "mathematical concepts and relationships.\n"
+               + json.dumps({"syllabus": load_taxonomy(), "student_input": weaknesses}, ensure_ascii=False),
         name="submit_queries",
         properties={"individual": array, "combined": array},
         handler=collect,
@@ -208,7 +268,7 @@ def review_batch(*, client: OpenAI, run_turn: TurnRunner, weaknesses: str,
         return list(dict.fromkeys(ids))
 
     payload = [{key: question[key] for key in (
-        "id", "question_text", "skills", "solution_steps"
+        "id", "question_text", "topic_names", "subtopic_names", "skills", "solution_steps"
     )} for question in batch]
     return submit(
         client=client,
