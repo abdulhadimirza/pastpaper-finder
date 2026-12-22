@@ -79,21 +79,16 @@ def cached_vectors(*, questions: Questions, cache_path: str | Path,
     path = Path(cache_path)
     cache = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     vectors: dict[str, Vector] = {}
-    missing: dict[str, tuple[str, list[str]]] = {}
+    cache_changed = False
     for qid, question in questions.items():
         source = method_text(question=question)
         key = hashlib.sha256((model_name + "\0" + source).encode()).hexdigest()
-        if key in cache:
-            vectors[qid] = cache[key]
-        else:
-            missing.setdefault(key, (source, []))[1].append(qid)
-    if missing:
-        for (key, (_, ids)), vector in zip(
-            missing.items(), embed(documents=[v[0] for v in missing.values()]), strict=True
-        ):
+        if key not in cache:
+            vector = next(iter(embed(documents=[source])))
             cache[key] = [float(value) for value in vector]
-            for qid in ids:
-                vectors[qid] = cache[key]
+            cache_changed = True
+        vectors[qid] = cache[key]
+    if cache_changed:
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary = path.with_suffix(path.suffix + ".tmp")
         temporary.write_text(json.dumps(cache), encoding="utf-8")
