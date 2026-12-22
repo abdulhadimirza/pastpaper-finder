@@ -1,11 +1,16 @@
 import json
 import os
 import sys
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
+from typing import cast
 
 from dotenv import load_dotenv
 from openai import OpenAI, OpenAIError
+from openai.types.chat import ChatCompletionMessageParam, ChatCompletionToolParam
+
+from retrieval import Messages, ToolHandler
 
 ENV_FILE = Path(__file__).with_name(".env")
 
@@ -14,7 +19,7 @@ def get_date() -> str:
     return date.today().isoformat()
 
 
-TOOLS = [
+TOOLS: list[ChatCompletionToolParam] = [
     {
         "type": "function",
         "function": {
@@ -24,10 +29,13 @@ TOOLS = [
         },
     }
 ]
-TOOL_MAP = {"get_date": get_date}
+TOOL_MAP: dict[str, ToolHandler] = {"get_date": get_date}
 
 
-def run_turn(client: OpenAI, messages: list, tools=None, tool_map=None) -> str:
+def run_turn(*, client: OpenAI, messages: Messages,
+             tools: list[ChatCompletionToolParam] | None = None,
+             tool_map: dict[str, Callable[..., object]] | None = None) -> str:
+    """Run up to ten tool rounds, updating messages in place with model and tool responses."""
     tools = TOOLS if tools is None else tools
     tool_map = TOOL_MAP if tool_map is None else tool_map
     for _ in range(10):
@@ -41,11 +49,13 @@ def run_turn(client: OpenAI, messages: list, tools=None, tool_map=None) -> str:
         )
         message = response.choices[0].message
         # Keep the entire message, including DeepSeek's reasoning_content.
-        messages.append(message)
+        messages.append(cast(ChatCompletionMessageParam, message.model_dump(exclude_none=True)))
         if not message.tool_calls:
             return message.content or ""
 
         for call in message.tool_calls:
+            if call.type != "function":
+                continue
             try:
                 function = tool_map[call.function.name]
                 arguments = json.loads(call.function.arguments)
@@ -74,7 +84,7 @@ def main() -> int:
         return 1
 
     client = OpenAI(api_key=api_key, base_url="https://api.deepseek.com")
-    messages = [{"role": "system", "content": "You are a helpful assistant"}]
+    messages: Messages = [{"role": "system", "content": "You are a helpful assistant"}]
     print("DeepSeek chat. Type 'exit' or 'quit' to leave.")
 
     try:
@@ -88,7 +98,7 @@ def main() -> int:
             messages.append({"role": "user", "content": prompt})
             checkpoint = len(messages) - 1
             try:
-                answer = run_turn(client, messages)
+                answer = run_turn(client=client, messages=messages)
             except (OpenAIError, RuntimeError) as error:
                 del messages[checkpoint:]
                 print(f"Request error: {error}", file=sys.stderr)
@@ -104,6 +114,7 @@ def main() -> int:
 
 
 def retrieval_main() -> int:
+    """Run the interactive retrieval CLI and return a process exit code."""
     import argparse
 
     import retrieval
@@ -120,7 +131,7 @@ def retrieval_main() -> int:
     if args.top_k < 1 or args.batch_size < 1:
         parser.error("--top-k and --batch-size must be positive")
     try:
-        questions = retrieval.load_questions(args.data)
+        questions = retrieval.load_questions(path=args.data)
         if not questions:
             print("No questions found.")
             return 0
@@ -135,11 +146,14 @@ def retrieval_main() -> int:
         from fastembed import TextEmbedding
 
         model = TextEmbedding(model_name=retrieval.MODEL, cache_dir=".cache/fastembed")
-        embed = model.embed
-        vectors = retrieval.cached_vectors(questions, args.cache, retrieval.MODEL, embed)
+        def embed(*, documents: list[str]) -> list[list[float]]:
+            return [[float(value) for value in vector] for vector in model.embed(documents=documents)]
+        vectors = retrieval.cached_vectors(questions=questions, cache_path=args.cache, model_name=retrieval.MODEL,
+                                           embed=embed)
         with OpenAI(api_key=api_key, base_url="https://api.deepseek.com") as client:
-            pool = retrieval.practice_pool(client, run_turn, questions, weaknesses, vectors,
-                                           embed, args.top_k, args.batch_size)
+            pool = retrieval.practice_pool(client=client, run_turn=run_turn, questions=questions,
+                                           weaknesses=weaknesses, vectors=vectors, embed=embed,
+                                           top_k=args.top_k, batch_size=args.batch_size)
         if not pool:
             print("No highly relevant questions found.")
         for question in pool:

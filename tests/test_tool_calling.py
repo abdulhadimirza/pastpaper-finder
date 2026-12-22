@@ -30,7 +30,7 @@ def test_get_date_full_flow():
     with OpenAI(api_key="test", base_url="https://example.test",
                 http_client=httpx2.Client(transport=httpx2.MockTransport(respond))) as client:
         history = [{"role": "user", "content": "What date is it?"}]
-        assert main.run_turn(client, history) == "Done"
+        assert main.run_turn(client=client, messages=history) == "Done"
 
     assert len(requests) == 2
     assert requests[1]["messages"][1]["reasoning_content"] == "first step"
