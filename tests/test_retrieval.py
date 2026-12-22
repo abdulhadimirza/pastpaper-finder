@@ -1,4 +1,5 @@
 import json
+from threading import Barrier
 
 import pytest
 
@@ -166,6 +167,39 @@ def test_practice_pool(tmp_path, question_file):
                                    query_reasoning_effort="low", review_reasoning_effort="high")
     assert [q["id"] for q in pool] == ["example-1"]
     assert efforts == ["low", "high", "high"]
+
+
+def test_practice_pool_reviews_batches_concurrently(monkeypatch, question_file):
+    """Check concurrent reviews preserve batch sizes and candidate order.
+
+    Args:
+        monkeypatch: Replaces retrieval dependencies.
+        question_file: Sample question file.
+    """
+    questions = retrieval.load_questions(path=question_file)
+    candidates = [{"id": str(i)} for i in range(5)]
+    barrier = Barrier(3, timeout=5)
+    batches = []
+
+    def review(**kwargs):
+        """Wait for all three reviews and return IDs in reverse order.
+
+        Args:
+            kwargs: Review arguments.
+        """
+        ids = [q["id"] for q in kwargs["batch"]]
+        batches.append(ids)
+        barrier.wait()
+        return list(reversed(ids))
+
+    monkeypatch.setattr(retrieval, "generate_queries", lambda **kwargs: ["query"])
+    monkeypatch.setattr(retrieval, "find_candidates", lambda **kwargs: candidates)
+    monkeypatch.setattr(retrieval, "review_batch", review)
+    pool = retrieval.practice_pool(client=None, run_turn=None, questions=questions,
+                                   weaknesses="test", vectors={}, embed=lambda **kwargs: [],
+                                   top_k=5, batch_size=2, papers=[1, 2])
+    assert sorted(batches) == [["0", "1"], ["2", "3"], ["4"]]
+    assert pool == candidates
 
 
 @pytest.mark.parametrize("paper", [None, 0, 3, "1", True, 1.0])

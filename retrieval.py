@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache, partial
 from pathlib import Path
 from typing import Literal, Protocol, TypedDict
@@ -460,8 +461,11 @@ def practice_pool(*, client: OpenAI, run_turn: TurnRunner, questions: Questions,
                                reasoning_effort=query_reasoning_effort)
     candidates = find_candidates(questions=questions, vectors=vectors, queries=queries, embed=embed, top_k=top_k)
     accepted: set[str] = set()
-    for start in range(0, len(candidates), batch_size):
-        accepted.update(review_batch(client=client, run_turn=run_turn, weaknesses=weaknesses,
-                                     batch=candidates[start:start + batch_size],
-                                     reasoning_effort=review_reasoning_effort))
+    with ThreadPoolExecutor() as executor:
+        reviews = [executor.submit(review_batch, client=client, run_turn=run_turn, weaknesses=weaknesses,
+                                   batch=candidates[start:start + batch_size],
+                                   reasoning_effort=review_reasoning_effort)
+                   for start in range(0, len(candidates), batch_size)]
+        for review in reviews:
+            accepted.update(review.result())
     return [question for question in candidates if question["id"] in accepted]
