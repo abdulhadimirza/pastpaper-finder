@@ -122,6 +122,7 @@ def test_practice_pool(tmp_path, question_file):
     """
     questions = retrieval.load_questions(path=question_file)
     calls = []
+    efforts = []
 
     def embed(*, documents: list[str]) -> list[list[float]]:
         """Supply deterministic embeddings for pool selection.
@@ -138,7 +139,8 @@ def test_practice_pool(tmp_path, question_file):
     assert len(calls) == 2
 
     def run_turn(*, client: object, messages: retrieval.Messages,
-                 tools: list[dict[str, object]], tool_map: dict[str, retrieval.ToolHandler]) -> str:
+                 tools: list[dict[str, object]], tool_map: dict[str, retrieval.ToolHandler],
+                 reasoning_effort="high") -> str:
         """Simulate query generation and question review.
 
         Args:
@@ -146,20 +148,24 @@ def test_practice_pool(tmp_path, question_file):
             messages: Conversation history.
             tools: Tool schemas to expose.
             tool_map: Implementations of the exposed tools.
+            reasoning_effort: Thinking effort for this task.
         """
+        efforts.append(reasoning_effort)
         name = tools[0]["function"]["name"]
         if name == "submit_queries":
             tool_map[name](individual=["equations"], combined=["triangles"])
         else:
-            payload = json.loads(messages[1]["content"].split("\n", 1)[1])
+            payload = json.loads(messages[1]["content"].rsplit("\n", 1)[1])
             ids = [q["id"] for q in payload["questions"]]
             tool_map[name](accepted_ids=ids if "example-1" in ids else [])
         return ""
 
     pool = retrieval.practice_pool(client=None, run_turn=run_turn, questions=questions,
                                    weaknesses="equations and triangles", vectors=vectors,
-                                   embed=embed, top_k=2, batch_size=1, papers=[1, 2])
+                                   embed=embed, top_k=2, batch_size=1, papers=[1, 2],
+                                   query_reasoning_effort="low", review_reasoning_effort="high")
     assert [q["id"] for q in pool] == ["example-1"]
+    assert efforts == ["low", "high", "high"]
 
 
 @pytest.mark.parametrize("paper", [None, 0, 3, "1", True, 1.0])

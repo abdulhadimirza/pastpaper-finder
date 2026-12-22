@@ -1,13 +1,13 @@
 # O-Level Maths Question Retrieval
 
-Enter your weaknesses to get a practice pool of relevant questions. FastEmbed searches locally using cached embeddings, and DeepSeek generates search queries and reviews each candidate batch.
+Enter your weaknesses to get a practice pool of relevant questions. FastEmbed searches locally using cached embeddings, and a language model generates search queries and reviews each candidate batch.
 
 ## Run
 
 Install [uv](https://docs.astral.sh/uv/) and put your key in `.env` beside `main.py`.
 
 ```dotenv
-DEEPSEEK_API_KEY=your-api-key
+LLM_API_KEY=your-api-key
 ```
 
 ```powershell
@@ -15,7 +15,19 @@ uv sync
 uv run python main.py
 ```
 
-The embedding model downloads on first use. DeepSeek receives the student's input and candidate questions with their solutions. API usage may incur charges.
+The embedding model downloads on first use. The configured model receives the student's input and candidate questions with their solutions. API usage may incur charges.
+
+## Model configuration
+
+The default endpoint and model use the existing provider integration. To use another OpenAI-compatible chat API, set these values in `.env`.
+
+```dotenv
+LLM_BASE_URL=https://your-provider.example/v1
+LLM_MODEL=your-model-name
+LLM_API_KEY=your-api-key
+```
+
+Reasoning settings are sent by default for the original endpoint. For another endpoint that supports `reasoning_effort`, set `LLM_REASONING_ENABLED=true`. Otherwise leave it unset or set it to `false`. Provider-specific thinking options are only sent to the original endpoint. Existing installations can continue using `DEEPSEEK_API_KEY` with that endpoint.
 
 Adjust the defaults as needed.
 
@@ -39,7 +51,7 @@ Use `syllabuses/syllabus_4024.json` for official syllabus IDs and names. The `sy
 
 The loader checks IDs, names and parent relationships against the taxonomy. Existing JSONL files need the new fields before loading. `retrieval_text()` constructs embedding text at runtime from names, skills and solution steps. The embedding cache is keyed by model and text, so changed text is embedded again.
 
-Use `--data PATH` for another 4024 dataset. The practice pool displays question text and metadata. Solutions remain in the data and are included in the DeepSeek review.
+Use `--data PATH` for another 4024 dataset. The practice pool displays question text and metadata. Solutions remain in the data and are included in the model review.
 
 ## Tests
 

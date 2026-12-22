@@ -7,12 +7,27 @@ from pathlib import Path
 from typing import cast
 
 from dotenv import load_dotenv
-from openai import OpenAI, OpenAIError
+from openai import OpenAI, OpenAIError, omit
 from openai.types.chat import ChatCompletionMessageParam, ChatCompletionToolParam
 
-from retrieval import Messages, ToolHandler
+from retrieval import Messages, ReasoningEffort, ToolHandler
 
 ENV_FILE = Path(__file__).with_name(".env")
+DEFAULT_API_URL = "https://api.deepseek.com"
+DEFAULT_MODEL = "deepseek-flash"
+
+
+def get_api_url() -> str:
+    """Return the configured chat API endpoint."""
+    return os.environ.get("LLM_BASE_URL", "").strip() or DEFAULT_API_URL
+
+
+def get_model() -> str:
+    """Return the configured chat model name."""
+    model = os.environ.get("LLM_MODEL", "").strip()
+    if not model and get_api_url().rstrip("/") != DEFAULT_API_URL:
+        raise ValueError("Set LLM_MODEL for the configured API endpoint.")
+    return model or DEFAULT_MODEL
 
 
 def get_date() -> str:
@@ -46,7 +61,8 @@ def print_exchange(label: str, value: object) -> None:
 
 def run_turn(*, client: OpenAI, messages: Messages,
              tools: list[ChatCompletionToolParam] | None = None,
-             tool_map: dict[str, Callable[..., object]] | None = None) -> str:
+             tool_map: dict[str, Callable[..., object]] | None = None,
+             reasoning_effort: ReasoningEffort = "high") -> str:
     """Run a chat turn until the model finishes calling tools.
 
     Args:
@@ -54,22 +70,29 @@ def run_turn(*, client: OpenAI, messages: Messages,
         messages: Conversation history.
         tools: Tool schemas to expose.
         tool_map: Implementations of the exposed tools.
+        reasoning_effort: Requested reasoning effort for this turn.
     """
     tools = TOOLS if tools is None else tools
     tool_map = TOOL_MAP if tool_map is None else tool_map
+    use_default_provider = str(client.base_url).rstrip("/") == DEFAULT_API_URL
+    reasoning_enabled = os.environ.get("LLM_REASONING_ENABLED", "").strip().lower()
+    if reasoning_enabled not in {"", "true", "false"}:
+        raise ValueError("LLM_REASONING_ENABLED must be true or false")
+    send_reasoning = reasoning_enabled == "true" if reasoning_enabled else use_default_provider
+    thinking_options = {"thinking": {"type": "enabled"}} if use_default_provider and send_reasoning else None
     for round_number in range(1, 11):
         print_exchange(f"LLM request {round_number} · messages", messages)
         response = client.chat.completions.create(
-            model="deepseek-flash",
+            model=get_model(),
             messages=messages,
             tools=tools,
             stream=False,
-            reasoning_effort="high",
-            extra_body={"thinking": {"type": "enabled"}},
+            reasoning_effort=reasoning_effort if send_reasoning else omit,
+            extra_body=thinking_options,
         )
         message = response.choices[0].message
         print_exchange(f"LLM response {round_number}", message.model_dump(exclude_none=True))
-        # Keep the entire message, including DeepSeek's reasoning_content.
+        # Preserve provider response fields, including reasoning content for tool calls.
         messages.append(cast(ChatCompletionMessageParam, message.model_dump(exclude_none=True)))
         if not message.tool_calls:
             return message.content or ""
@@ -91,9 +114,13 @@ def run_turn(*, client: OpenAI, messages: Messages,
 
 
 def get_api_key() -> str:
-    """Load the DeepSeek API key from the environment."""
+    """Load the API key from the environment."""
     load_dotenv(ENV_FILE, override=False)
-    return os.environ.get("DEEPSEEK_API_KEY", "").strip()
+    key = os.environ.get("LLM_API_KEY", "").strip()
+    if not key and get_api_url().rstrip("/") == DEFAULT_API_URL:
+        # Support existing installations using the original key variable.
+        key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
+    return key
 
 
 def main() -> int:
@@ -104,12 +131,12 @@ def main() -> int:
         print(f"Could not read .env: {error}", file=sys.stderr)
         return 1
     if not api_key:
-        print("Set DEEPSEEK_API_KEY in .env before starting the chat.", file=sys.stderr)
+        print("Set LLM_API_KEY in .env before starting the chat.", file=sys.stderr)
         return 1
 
-    client = OpenAI(api_key=api_key, base_url="https://api.deepseek.com")
+    client = OpenAI(api_key=api_key, base_url=get_api_url())
     messages: Messages = [{"role": "system", "content": "You are a helpful assistant"}]
-    print("DeepSeek chat. Type 'exit' or 'quit' to leave.")
+    print("Model chat. Type 'exit' or 'quit' to leave.")
 
     try:
         while True:
@@ -123,7 +150,7 @@ def main() -> int:
             checkpoint = len(messages) - 1
             try:
                 answer = run_turn(client=client, messages=messages)
-            except (OpenAIError, RuntimeError) as error:
+            except (OpenAIError, RuntimeError, ValueError) as error:
                 del messages[checkpoint:]
                 print(f"Request error: {error}", file=sys.stderr)
                 continue
@@ -197,7 +224,7 @@ def retrieval_main() -> int:
             return 1
         api_key = get_api_key()
         if not api_key:
-            print("Set DEEPSEEK_API_KEY in .env.", file=sys.stderr)
+            print("Set LLM_API_KEY in .env.", file=sys.stderr)
             return 1
         from fastembed import TextEmbedding
 
@@ -211,7 +238,7 @@ def retrieval_main() -> int:
             return [[float(value) for value in vector] for vector in model.embed(documents=documents)]
         vectors = retrieval.cached_vectors(questions=questions, cache_path=args.cache, model_name=retrieval.MODEL,
                                            embed=embed)
-        with OpenAI(api_key=api_key, base_url="https://api.deepseek.com") as client:
+        with OpenAI(api_key=api_key, base_url=get_api_url()) as client:
             pool = retrieval.practice_pool(client=client, run_turn=run_turn, questions=questions,
                                            weaknesses=weaknesses, vectors=vectors, embed=embed,
                                              top_k=args.top_k, batch_size=args.batch_size, papers=papers)
