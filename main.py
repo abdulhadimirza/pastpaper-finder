@@ -196,6 +196,7 @@ def retrieval_main() -> int:
     parser.add_argument("--data", default="data/o_level_maths.jsonl")
     parser.add_argument("--cache", default=".cache/question_embeddings.json")
     parser.add_argument("--top-k", type=int, default=10)
+    parser.add_argument("--retrieval-mode", choices=("hybrid", "semantic"), default="hybrid")
     parser.add_argument("--batch-size", type=int, default=20)
     parser.add_argument("--papers", type=int, nargs="+", help="Paper numbers to search")
     parser.add_argument("--chat", action="store_true", help="Open the original chat")
@@ -241,7 +242,8 @@ def retrieval_main() -> int:
         with OpenAI(api_key=api_key, base_url=get_api_url()) as client:
             pool = retrieval.practice_pool(client=client, run_turn=run_turn, questions=questions,
                                            weaknesses=weaknesses, vectors=vectors, embed=embed,
-                                             top_k=args.top_k, batch_size=args.batch_size, papers=papers)
+                                           top_k=args.top_k, batch_size=args.batch_size, papers=papers,
+                                           retrieval_mode=args.retrieval_mode)
         if not pool:
             print("No highly relevant questions found.")
         for question in pool:
