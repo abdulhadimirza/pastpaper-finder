@@ -6,7 +6,17 @@ import retrieval
 
 
 def make_runner(name, arguments, calls):
+    """Create a simulated tool submission runner.
+
+    Returns:
+        A callable that submits the supplied arguments through the named tool.
+    """
     def run_turn(**kwargs):
+        """Run turn.
+
+        Returns:
+            The assistant's final text, or an empty string after a tool submission.
+        """
         calls.append(kwargs)
         kwargs["tool_map"][name](**arguments)
         return ""
@@ -14,30 +24,12 @@ def make_runner(name, arguments, calls):
     return run_turn
 
 
-def test_query_submission_validation():
-    calls = []
-    runner = make_runner("submit_queries", {
-        "individual": ["  linear equations ", "linear equations"],
-        "combined": ["linear equations", "equations and graphs"],
-    }, calls)
-    assert retrieval.generate_queries(client=None, run_turn=runner, weaknesses="equations",
-                                      reasoning_effort="low") == ["linear equations", "equations and graphs"]
-    assert calls[0]["reasoning_effort"] == "low"
-    schema = calls[0]["tools"][0]["function"]["parameters"]
-    assert schema["required"] == ["individual", "combined"]
-    assert schema["additionalProperties"] is False
-    for arguments in (
-        {"individual": [], "combined": []},
-        {"individual": [" "], "combined": []},
-        {"individual": [1], "combined": []},
-        {"individual": "equations", "combined": []},
-    ):
-        with pytest.raises(ValueError):
-            retrieval.generate_queries(client=None, run_turn=make_runner("submit_queries", arguments, []),
-                                       weaknesses="equations")
-
-
 def test_review_submission_validation():
+    """Review submission validation.
+
+    Returns:
+        None. Verifies the expected behavior.
+    """
     batch = [{
         "id": "q1", "question_text": "Solve an equation", "topic_names": ["Algebra"],
         "subtopic_names": ["Equations"], "skills": ["equations"], "solution_steps": ["Solve."],

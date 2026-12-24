@@ -15,6 +15,9 @@ def test_get_date_full_flow(capsys, effort):
     Args:
         capsys: Captures terminal output.
         effort: Optional thinking effort override.
+
+    Returns:
+        None. Verifies the expected behavior.
     """
     requests = []
 
@@ -23,6 +26,9 @@ def test_get_date_full_flow(capsys, effort):
 
         Args:
             request: Incoming HTTP request.
+
+        Returns:
+            A simulated HTTP response from the chat API.
         """
         requests.append(json.loads(request.content))
         if len(requests) == 1:
@@ -61,3 +67,38 @@ def test_get_date_full_flow(capsys, effort):
     assert "LLM request 2" in output
     assert "LLM response 2" in output
     assert "Done" in output
+
+
+@pytest.mark.parametrize("invalid_first", [False, True])
+def test_stop_after_successful_tool_submission(invalid_first, capsys):
+    """Stop after successful tool submission.
+
+    Returns:
+        None. Verifies the expected behavior.
+    """
+    requests = []
+
+    def respond(request):
+        """Return a simulated chat API response.
+
+        Returns:
+            A simulated HTTP response from the chat API.
+        """
+        requests.append(json.loads(request.content))
+        invalid = invalid_first and len(requests) == 1
+        return httpx2.Response(200, json={
+            "id": "test", "object": "chat.completion", "created": 0, "model": "test",
+            "choices": [{"index": 0, "finish_reason": "tool_calls", "message": {
+                "role": "assistant", "content": None,
+                "tool_calls": [{"id": f"call_{len(requests)}", "type": "function", "function": {
+                    "name": "get_date", "arguments": '{"unexpected": true}' if invalid else "{}",
+                }}],
+            }}],
+        })
+
+    with OpenAI(api_key="test", base_url=main.DEFAULT_API_URL,
+                http_client=httpx2.Client(transport=httpx2.MockTransport(respond))) as client:
+        main.run_turn(client=client, messages=[{"role": "user", "content": "Date?"}], stop_after_tool=True)
+    assert len(requests) == (2 if invalid_first else 1)
+    if invalid_first:
+        assert "error" in json.loads(requests[1]["messages"][-1]["content"])

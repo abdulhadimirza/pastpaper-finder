@@ -1,6 +1,6 @@
-# O-Level Maths Question Retrieval
+# O-Level Maths Question Review
 
-Enter your weaknesses to get a practice pool of relevant questions. FastEmbed searches locally using cached embeddings, and a language model generates search queries and reviews each candidate batch.
+Enter your weaknesses to get a practice pool of relevant questions. The language model reviews every question in the selected papers directly, in parallel batches of up to 20.
 
 ## Run
 
@@ -15,7 +15,7 @@ uv sync
 uv run python main.py
 ```
 
-The embedding model downloads on first use. The configured model receives the student's input and candidate questions with their solutions. API usage may incur charges.
+The configured model receives the student's input and each batch of questions with their solutions. API usage may incur charges.
 
 ## Model configuration
 
@@ -32,12 +32,12 @@ Reasoning settings are sent by default for the original endpoint. For another en
 Adjust the defaults as needed.
 
 ```powershell
-uv run python main.py --data data/o_level_maths.jsonl --top-k 10 --batch-size 20
+uv run python main.py --data data/o_level_maths.jsonl --batch-size 20
 ```
 
-Choose one or more papers when prompted. Press Enter to search all papers, or pass them directly with `--papers 1 2` (for example, `--papers 1` for Paper 1 only).
+Choose one or more papers when prompted. Press Enter to review all papers, or pass them directly with `--papers 1 2` (for example, `--papers 1` for Paper 1 only).
 
-Use `--cache PATH` to change the embedding cache location. Use `--chat` for the original chat.
+Set `--batch-size` to a value from 1 to 20. All batches start concurrently. If a batch fails, the CLI prints matches from successful batches, reports the failed batches to stderr, and exits with status 1. Use `--chat` for the original chat.
 
 ## Question data
 
@@ -49,7 +49,7 @@ Use `syllabuses/syllabus_4024.json` for official syllabus IDs and names. The `sy
 {"id":"example-1","year":2024,"paper":1,"question_number":1,"question_text":"Triangle ABC is shown below.\n[Diagram: AB = AC, angle BAC = 40 degrees.]\nFind angle ABC.","topics":["4"],"subtopics":["4.6"],"topic_names":["Geometry"],"subtopic_names":["Angles"],"skills":["isosceles triangles"],"solution_steps":["The base angles are equal.","Divide 140 degrees by 2 to get 70 degrees."]}
 ```
 
-The loader checks IDs, names and parent relationships against the taxonomy. Existing JSONL files need the new fields before loading. `retrieval_text()` constructs embedding text at runtime from names, skills and solution steps. The embedding cache is keyed by model and text, so changed text is embedded again.
+The loader checks IDs, names and parent relationships against the taxonomy. Each review includes the question text, topic names, skills and solution steps.
 
 Use `--data PATH` for another 4024 dataset. The practice pool displays question text and metadata. Solutions remain in the data and are included in the model review.
 

@@ -8,6 +8,11 @@ import main
 
 
 def test_model_configuration(monkeypatch):
+    """Model configuration.
+
+    Returns:
+        None. Verifies the expected behavior.
+    """
     monkeypatch.setattr(main, "load_dotenv", lambda *args, **kwargs: None)
     for name in ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL", "LLM_REASONING_ENABLED"):
         monkeypatch.delenv(name, raising=False)
@@ -26,12 +31,22 @@ def test_model_configuration(monkeypatch):
 
 @pytest.mark.parametrize("reasoning", [False, True])
 def test_alternate_endpoint_options(monkeypatch, reasoning):
+    """Alternate endpoint options.
+
+    Returns:
+        None. Verifies the expected behavior.
+    """
     monkeypatch.setenv("LLM_BASE_URL", "https://example.test/v1")
     monkeypatch.setenv("LLM_MODEL", "new-model")
     monkeypatch.setenv("LLM_REASONING_ENABLED", str(reasoning).lower())
     requests = []
 
     def respond(request):
+        """Return a simulated chat API response.
+
+        Returns:
+            A simulated HTTP response from the chat API.
+        """
         requests.append(json.loads(request.content))
         return httpx2.Response(200, json={
             "id": "test", "object": "chat.completion", "created": 0, "model": "new-model",

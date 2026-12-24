@@ -3,6 +3,7 @@ import os
 import sys
 from collections.abc import Callable
 from datetime import date
+from functools import partial
 from pathlib import Path
 from typing import cast
 
@@ -18,12 +19,20 @@ DEFAULT_MODEL = "deepseek-flash"
 
 
 def get_api_url() -> str:
-    """Return the configured chat API endpoint."""
+    """Return the configured chat API endpoint.
+
+    Returns:
+        The configured API base URL, or the default endpoint.
+    """
     return os.environ.get("LLM_BASE_URL", "").strip() or DEFAULT_API_URL
 
 
 def get_model() -> str:
-    """Return the configured chat model name."""
+    """Return the configured chat model name.
+
+    Returns:
+        The configured model name, or the default model name.
+    """
     model = os.environ.get("LLM_MODEL", "").strip()
     if not model and get_api_url().rstrip("/") != DEFAULT_API_URL:
         raise ValueError("Set LLM_MODEL for the configured API endpoint.")
@@ -31,7 +40,11 @@ def get_model() -> str:
 
 
 def get_date() -> str:
-    """Return the local date for the date tool."""
+    """Return the local date for the date tool.
+
+    Returns:
+        Today's local date in YYYY-MM-DD format.
+    """
     return date.today().isoformat()
 
 
@@ -54,6 +67,9 @@ def print_exchange(label: str, value: object) -> None:
     Args:
         label: Heading for the payload.
         value: Value to process.
+
+    Returns:
+        None. Prints the label and value to the console.
     """
     print(f"\n--- {label} ---", flush=True)
     print(json.dumps(value, indent=2, ensure_ascii=False, default=str), flush=True)
@@ -62,7 +78,7 @@ def print_exchange(label: str, value: object) -> None:
 def run_turn(*, client: OpenAI, messages: Messages,
              tools: list[ChatCompletionToolParam] | None = None,
              tool_map: dict[str, Callable[..., object]] | None = None,
-             reasoning_effort: ReasoningEffort = "high") -> str:
+             reasoning_effort: ReasoningEffort = "high", stop_after_tool: bool = False) -> str:
     """Run a chat turn until the model finishes calling tools.
 
     Args:
@@ -71,6 +87,10 @@ def run_turn(*, client: OpenAI, messages: Messages,
         tools: Tool schemas to expose.
         tool_map: Implementations of the exposed tools.
         reasoning_effort: Requested reasoning effort for this turn.
+        stop_after_tool: Return after a successful tool submission.
+
+    Returns:
+        The assistant's final text, or an empty string after a tool submission.
     """
     tools = TOOLS if tools is None else tools
     tool_map = TOOL_MAP if tool_map is None else tool_map
@@ -97,6 +117,7 @@ def run_turn(*, client: OpenAI, messages: Messages,
         if not message.tool_calls:
             return message.content or ""
 
+        handled = False
         for call in message.tool_calls:
             if call.type != "function":
                 continue
@@ -104,17 +125,24 @@ def run_turn(*, client: OpenAI, messages: Messages,
                 function = tool_map[call.function.name]
                 arguments = json.loads(call.function.arguments)
                 result = function(**arguments)
+                handled = True
                 content = json.dumps({"result": result})
             except (KeyError, TypeError, ValueError) as error:
                 content = json.dumps({"error": str(error)})
             print_exchange(f"Tool result · {call.function.name}", json.loads(content))
             messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
+        if stop_after_tool and handled:
+            return message.content or ""
 
     raise RuntimeError("Too many tool calls.")
 
 
 def get_api_key() -> str:
-    """Load the API key from the environment."""
+    """Load the API key from the environment.
+
+    Returns:
+        The API key, or an empty string if none is configured.
+    """
     load_dotenv(ENV_FILE, override=False)
     key = os.environ.get("LLM_API_KEY", "").strip()
     if not key and get_api_url().rstrip("/") == DEFAULT_API_URL:
@@ -124,7 +152,11 @@ def get_api_key() -> str:
 
 
 def main() -> int:
-    """Run the interactive chat and return its exit code."""
+    """Run the interactive chat and return its exit code.
+
+    Returns:
+        The chat exit code, with 0 indicating success.
+    """
     try:
         api_key = get_api_key()
     except OSError as error:
@@ -165,10 +197,13 @@ def main() -> int:
 
 
 def prompt_papers(available: dict[int, str]) -> set[int]:
-    """Ask the user which papers to search.
+    """Ask the user which papers to review.
 
     Args:
         available: Paper numbers and their display names.
+
+    Returns:
+        The selected paper numbers.
     """
     print("Available papers")
     for number, name in sorted(available.items()):
@@ -187,24 +222,25 @@ def prompt_papers(available: dict[int, str]) -> set[int]:
 
 
 def retrieval_main() -> int:
-    """Run the interactive retrieval CLI and return its exit code."""
+    """Run the interactive batch review CLI and return its exit code.
+
+    Returns:
+        The CLI exit code, with 1 indicating an error or incomplete review.
+    """
     import argparse
 
     import retrieval
 
     parser = argparse.ArgumentParser(description="Find practice questions for your weaknesses.")
     parser.add_argument("--data", default="data/o_level_maths.jsonl")
-    parser.add_argument("--cache", default=".cache/question_embeddings.json")
-    parser.add_argument("--top-k", type=int, default=10)
-    parser.add_argument("--retrieval-mode", choices=("hybrid", "semantic"), default="hybrid")
     parser.add_argument("--batch-size", type=int, default=20)
-    parser.add_argument("--papers", type=int, nargs="+", help="Paper numbers to search")
+    parser.add_argument("--papers", type=int, nargs="+", help="Paper numbers to review")
     parser.add_argument("--chat", action="store_true", help="Open the original chat")
     args = parser.parse_args()
     if args.chat:
         return main()
-    if args.top_k < 1 or args.batch_size < 1:
-        parser.error("--top-k and --batch-size must be positive")
+    if not 1 <= args.batch_size <= retrieval.MAX_BATCH_SIZE:
+        parser.error(f"--batch-size must be between 1 and {retrieval.MAX_BATCH_SIZE}")
     try:
         taxonomy = retrieval.load_taxonomy()
         papers = (retrieval.select_papers(papers=args.papers, taxonomy=taxonomy)
@@ -227,31 +263,23 @@ def retrieval_main() -> int:
         if not api_key:
             print("Set LLM_API_KEY in .env.", file=sys.stderr)
             return 1
-        from fastembed import TextEmbedding
-
-        model = TextEmbedding(model_name=retrieval.MODEL, cache_dir=".cache/fastembed")
-        def embed(*, documents: list[str]) -> list[list[float]]:
-            """Embed text using the local model.
-
-            Args:
-                documents: Texts to embed.
-            """
-            return [[float(value) for value in vector] for vector in model.embed(documents=documents)]
-        vectors = retrieval.cached_vectors(questions=questions, cache_path=args.cache, model_name=retrieval.MODEL,
-                                           embed=embed)
         with OpenAI(api_key=api_key, base_url=get_api_url()) as client:
-            pool = retrieval.practice_pool(client=client, run_turn=run_turn, questions=questions,
-                                           weaknesses=weaknesses, vectors=vectors, embed=embed,
-                                           top_k=args.top_k, batch_size=args.batch_size, papers=papers,
-                                           retrieval_mode=args.retrieval_mode)
+            result = retrieval.practice_pool(client=client, run_turn=partial(run_turn, stop_after_tool=True),
+                                             questions=questions,
+                                             weaknesses=weaknesses, batch_size=args.batch_size, papers=papers)
+        pool = result.questions
+        for failure in result.failures:
+            print(f"Batch {failure.number} failed ({', '.join(failure.question_ids)}): {failure.error}",
+                  file=sys.stderr)
         if not pool:
-            print("No highly relevant questions found.")
+            print("No highly relevant questions found in successful batches." if result.failures
+                  else "No highly relevant questions found.")
         for question in pool:
             print(f"\n{question['id']} | {question['year']} | Paper {question['paper']} | Question {question['question_number']}")
             print(question["question_text"])
-        return 0
+        return 1 if result.failures else 0
     except (OSError, ValueError, RuntimeError, OpenAIError) as error:
-        print(f"Retrieval error: {error}", file=sys.stderr)
+        print(f"Review error: {error}", file=sys.stderr)
         return 1
     except (KeyboardInterrupt, EOFError):
         print()

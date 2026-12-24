@@ -1,6 +1,8 @@
 import json
 import sys
 
+import pytest
+
 import main
 import retrieval
 
@@ -11,6 +13,9 @@ def test_prompt_papers_retries_and_defaults(monkeypatch, capsys):
     Args:
         monkeypatch: Replaces dependencies for the test.
         capsys: Captures terminal output.
+
+    Returns:
+        None. Verifies the expected behavior.
     """
     answers = iter(["3", "bad", "1, 2 2", ""])
     monkeypatch.setattr("builtins.input", lambda _: next(answers))
@@ -27,6 +32,9 @@ def test_cli_filters_before_api_or_embedding(tmp_path, monkeypatch, capsys):
         tmp_path: Temporary test directory.
         monkeypatch: Replaces dependencies for the test.
         capsys: Captures terminal output.
+
+    Returns:
+        None. Verifies the expected behavior.
     """
     path = tmp_path / "questions.jsonl"
     question = {"id": "one", "year": 2025, "paper": 1, "question_number": 1,
@@ -40,3 +48,71 @@ def test_cli_filters_before_api_or_embedding(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["main.py", "--data", str(path), "--papers", "3"])
     assert main.retrieval_main() == 1
     assert "valid papers" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("size", ["0", "21"])
+def test_cli_rejects_invalid_batch_size(monkeypatch, size):
+    """Cli rejects invalid batch size.
+
+    Returns:
+        None. Verifies the expected behavior.
+    """
+    monkeypatch.setattr(sys, "argv", ["main.py", "--batch-size", size])
+    with pytest.raises(SystemExit) as error:
+        main.retrieval_main()
+    assert error.value.code == 2
+
+
+def test_cli_prints_partial_results(tmp_path, monkeypatch, capsys):
+    """Cli prints partial results.
+
+    Returns:
+        None. Verifies the expected behavior.
+    """
+    question = {"id": "one", "year": 2025, "paper": 1, "question_number": 1,
+                "question_text": "Solve x = 1.", "topics": ["2"], "subtopics": ["2.5"],
+                "topic_names": ["Algebra and graphs"], "subtopic_names": ["Equations"],
+                "skills": ["equations"], "solution_steps": ["Read x."]}
+    path = tmp_path / "questions.jsonl"
+    path.write_text(json.dumps(question), encoding="utf-8")
+
+    class Client:
+        def __init__(self, **kwargs):
+            """Initialize the test client.
+
+            Returns:
+                None. Initializes the test client.
+            """
+
+        def __enter__(self):
+            """Enter the test client context.
+
+            Returns:
+                The test client.
+            """
+            return self
+
+        def __exit__(self, *args):
+            """Exit the test client context.
+
+            Returns:
+                None. Allows exceptions to propagate.
+            """
+
+    def review(**kwargs):
+        """Simulate a batch review for the test.
+
+        Returns:
+            A practice result containing matches and a failed batch.
+        """
+        return retrieval.PracticeResult([question], [retrieval.BatchFailure(2, ["two"], "unavailable")])
+
+    monkeypatch.setattr(main, "OpenAI", Client)
+    monkeypatch.setattr(main, "get_api_key", lambda: "test")
+    monkeypatch.setattr(retrieval, "practice_pool", review)
+    monkeypatch.setattr("builtins.input", lambda _: "equations")
+    monkeypatch.setattr(sys, "argv", ["main.py", "--data", str(path), "--papers", "1"])
+    assert main.retrieval_main() == 1
+    output = capsys.readouterr()
+    assert "Solve x = 1." in output.out
+    assert "Batch 2 failed (two): unavailable" in output.err

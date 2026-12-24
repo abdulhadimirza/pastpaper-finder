@@ -12,6 +12,9 @@ def question_file(tmp_path):
 
     Args:
         tmp_path: Temporary test directory.
+
+    Returns:
+        The path to the sample JSONL file.
     """
     records = [
         {"id": "example-1", "year": 2024, "paper": 1, "question_number": 1,
@@ -34,6 +37,9 @@ def test_taxonomy_and_multi_topic_labels(tmp_path):
 
     Args:
         tmp_path: Temporary test directory.
+
+    Returns:
+        None. Verifies the expected behavior.
     """
     taxonomy = retrieval.load_taxonomy()
     assert len(taxonomy["topics"]) == 9
@@ -50,11 +56,6 @@ def test_taxonomy_and_multi_topic_labels(tmp_path):
     path = tmp_path / "questions.jsonl"
     path.write_text(json.dumps(question) + "\n", encoding="utf-8")
     assert retrieval.load_questions(path=path)["multi"] == question
-    text = json.loads(retrieval.retrieval_text(question=question))
-    assert text["topics"] == question["topic_names"]
-    assert text["subtopics"] == question["subtopic_names"]
-    assert text["skills"] == question["skills"]
-    assert text["solution_steps"] == question["solution_steps"]
 
 
 @pytest.mark.parametrize(("field", "value", "error"), [
@@ -75,6 +76,9 @@ def test_invalid_labels_report_line(tmp_path, question_file, field, value, error
         field: Label field to change.
         value: Value to process.
         error: Expected error text.
+
+    Returns:
+        None. Verifies the expected behavior.
     """
     question = retrieval.load_questions(path=question_file)["example-1"]
     question[field] = value
@@ -82,124 +86,6 @@ def test_invalid_labels_report_line(tmp_path, question_file, field, value, error
     path.write_text("\n" + json.dumps(question), encoding="utf-8")
     with pytest.raises(ValueError, match=rf"line 2: .*{error}"):
         retrieval.load_questions(path=path)
-
-
-def test_cache_invalidates_when_retrieval_text_changes(tmp_path, question_file):
-    """Check changed retrieval text invalidates cached vectors.
-
-    Args:
-        tmp_path: Temporary test directory.
-        question_file: Sample question file.
-    """
-    questions = retrieval.load_questions(path=question_file)
-    question = questions["example-1"]
-    calls = []
-
-    def embed(*, documents):
-        """Track embedding calls and supply a fixed vector.
-
-        Args:
-            documents: Texts to record and embed.
-        """
-        calls.extend(documents)
-        return [[1.0, 0.0] for _ in documents]
-
-    kwargs = {"questions": {"example-1": question}, "cache_path": tmp_path / "cache.json",
-              "model_name": "test", "embed": embed}
-    retrieval.cached_vectors(**kwargs)
-    retrieval.cached_vectors(**kwargs)
-    assert len(calls) == 1
-    question["skills"].append("solving linear equations")
-    retrieval.cached_vectors(**kwargs)
-    assert len(calls) == 2
-
-
-def test_practice_pool(tmp_path, question_file):
-    """Check the pool includes only reviewed matches.
-
-    Args:
-        tmp_path: Temporary test directory.
-        question_file: Sample question file.
-    """
-    questions = retrieval.load_questions(path=question_file)
-    calls = []
-    efforts = []
-
-    def embed(*, documents: list[str]) -> list[list[float]]:
-        """Supply deterministic embeddings for pool selection.
-
-        Args:
-            documents: Texts to embed.
-        """
-        calls.extend(documents)
-        return [[1.0, 0.0] for _ in documents]
-
-    cache = tmp_path / "vectors.json"
-    vectors = retrieval.cached_vectors(questions=questions, cache_path=cache, model_name="test", embed=embed)
-    retrieval.cached_vectors(questions=questions, cache_path=cache, model_name="test", embed=embed)
-    assert len(calls) == 2
-
-    def run_turn(*, client: object, messages: retrieval.Messages,
-                 tools: list[dict[str, object]], tool_map: dict[str, retrieval.ToolHandler],
-                 reasoning_effort="high") -> str:
-        """Simulate query generation and question review.
-
-        Args:
-            client: API client for requests.
-            messages: Conversation history.
-            tools: Tool schemas to expose.
-            tool_map: Implementations of the exposed tools.
-            reasoning_effort: Thinking effort for this task.
-        """
-        efforts.append(reasoning_effort)
-        name = tools[0]["function"]["name"]
-        if name == "submit_queries":
-            tool_map[name](individual=["equations"], combined=["triangles"])
-        else:
-            payload = json.loads(messages[1]["content"].rsplit("\n", 1)[1])
-            ids = [q["id"] for q in payload["questions"]]
-            tool_map[name](accepted_ids=ids if "example-1" in ids else [])
-        return ""
-
-    pool = retrieval.practice_pool(client=None, run_turn=run_turn, questions=questions,
-                                   weaknesses="equations and triangles", vectors=vectors,
-                                   embed=embed, top_k=2, batch_size=1, papers=[1, 2],
-                                   query_reasoning_effort="low", review_reasoning_effort="high")
-    assert [q["id"] for q in pool] == ["example-1"]
-    assert efforts == ["low", "high", "high"]
-
-
-def test_practice_pool_reviews_batches_concurrently(monkeypatch, question_file):
-    """Check concurrent reviews preserve batch sizes and candidate order.
-
-    Args:
-        monkeypatch: Replaces retrieval dependencies.
-        question_file: Sample question file.
-    """
-    questions = retrieval.load_questions(path=question_file)
-    candidates = [{"id": str(i)} for i in range(5)]
-    barrier = Barrier(3, timeout=5)
-    batches = []
-
-    def review(**kwargs):
-        """Wait for all three reviews and return IDs in reverse order.
-
-        Args:
-            kwargs: Review arguments.
-        """
-        ids = [q["id"] for q in kwargs["batch"]]
-        batches.append(ids)
-        barrier.wait()
-        return list(reversed(ids))
-
-    monkeypatch.setattr(retrieval, "generate_queries", lambda **kwargs: ["query"])
-    monkeypatch.setattr(retrieval, "find_candidates", lambda **kwargs: candidates)
-    monkeypatch.setattr(retrieval, "review_batch", review)
-    pool = retrieval.practice_pool(client=None, run_turn=None, questions=questions,
-                                   weaknesses="test", vectors={}, embed=lambda **kwargs: [],
-                                   top_k=5, batch_size=2, papers=[1, 2])
-    assert sorted(batches) == [["0", "1"], ["2", "3"], ["4"]]
-    assert pool == candidates
 
 
 @pytest.mark.parametrize("paper", [None, 0, 3, "1", True, 1.0])
@@ -210,6 +96,9 @@ def test_invalid_paper_reports_line(tmp_path, question_file, paper):
         tmp_path: Temporary test directory.
         question_file: Sample question file.
         paper: Invalid paper value.
+
+    Returns:
+        None. Verifies the expected behavior.
     """
     question = retrieval.load_questions(path=question_file)["example-1"]
     if paper is None:
@@ -222,38 +111,89 @@ def test_invalid_paper_reports_line(tmp_path, question_file, paper):
         retrieval.load_questions(path=path)
 
 
-def test_paper_selection_and_ranking(question_file, monkeypatch):
-    """Check paper filtering occurs before ranking.
+def test_direct_review_runs_all_batches_in_parallel(monkeypatch):
+    """Direct review runs all batches in parallel.
 
-    Args:
-        question_file: Sample question file.
-        monkeypatch: Replaces dependencies for the test.
+    Returns:
+        None. Verifies the expected behavior.
     """
-    questions = retrieval.load_questions(path=question_file)
-    assert retrieval.load_taxonomy()["papers"] == {1: "Non-calculator", 2: "Calculator"}
-    assert set(retrieval.filter_papers(questions=questions, papers=[1, 2, 2])) == set(questions)
-    for papers in ([], [3], [True]):
-        with pytest.raises(ValueError, match="valid papers"):
-            retrieval.filter_papers(questions=questions, papers=papers)
-
-    monkeypatch.setattr(retrieval, "generate_queries", lambda **kwargs: ["query"])
-    reviewed = []
+    questions = {str(i): {"id": str(i), "paper": 1} for i in range(45)}
+    questions["other"] = {"id": "other", "paper": 2}
+    barrier = Barrier(3, timeout=5)
+    batches = []
 
     def review(**kwargs):
-        """Record the IDs sent for review.
+        """Simulate a batch review for the test.
 
-        Args:
-            kwargs: Arguments supplied for processing.
+        Returns:
+            The practice result or accepted IDs for the simulated review, as applicable.
         """
         ids = [q["id"] for q in kwargs["batch"]]
-        reviewed.extend(ids)
+        batches.append(ids)
+        barrier.wait()
+        return list(reversed(ids))
+
+    monkeypatch.setattr(retrieval, "review_batch", review)
+    result = retrieval.practice_pool(client=None, run_turn=None, questions=questions,
+                                     weaknesses="equations", batch_size=20, papers=[1])
+    assert sorted(map(len, batches)) == [5, 20, 20]
+    assert [q["id"] for q in result.questions] == [str(i) for i in range(45)]
+    assert result.failures == []
+
+
+def test_direct_review_returns_partial_results(monkeypatch):
+    """Direct review returns partial results.
+
+    Returns:
+        None. Verifies the expected behavior.
+    """
+    questions = {str(i): {"id": str(i), "paper": 1} for i in range(5)}
+
+    def review(**kwargs):
+        """Simulate a batch review for the test.
+
+        Returns:
+            The practice result or accepted IDs for the simulated review, as applicable.
+        """
+        ids = [q["id"] for q in kwargs["batch"]]
+        if ids[0] == "2":
+            raise RuntimeError("service unavailable")
         return ids
 
     monkeypatch.setattr(retrieval, "review_batch", review)
-    # Paper 2 is the best vector match, but Paper 1 must still be returned.
-    pool = retrieval.practice_pool(client=None, run_turn=None, questions=questions,
-                                   weaknesses="test", vectors={"example-1": [0, 1], "example-2": [1, 0]},
-                                   embed=lambda **kwargs: [[1, 0]], top_k=1, batch_size=2, papers=[1])
-    assert [q["id"] for q in pool] == reviewed == ["example-1"]
-    assert retrieval.practice_pool(client=None, run_turn=None, questions={}, weaknesses="test", vectors={},
-                                   embed=lambda **kwargs: [], top_k=1, batch_size=2, papers=[1]) == []
+    result = retrieval.practice_pool(client=None, run_turn=None, questions=questions,
+                                     weaknesses="equations", batch_size=2, papers=[1])
+    assert [q["id"] for q in result.questions] == ["0", "1", "4"]
+    assert result.failures == [retrieval.BatchFailure(2, ["2", "3"], "RuntimeError: service unavailable")]
+
+
+@pytest.mark.parametrize("batch_size", [0, -1, 21, True, 1.5])
+def test_batch_size_is_limited(batch_size):
+    """Batch size is limited.
+
+    Returns:
+        None. Verifies the expected behavior.
+    """
+    with pytest.raises(ValueError, match="batch_size"):
+        retrieval.practice_pool(client=None, run_turn=None, questions={}, weaknesses="test",
+                                batch_size=batch_size, papers=[1])
+
+
+def test_empty_selection_does_not_review(monkeypatch):
+    """Empty selection does not review.
+
+    Returns:
+        None. Verifies the expected behavior.
+    """
+    def unexpected_review(**kwargs):
+        """Fail if an empty selection triggers a review.
+
+        Returns:
+            Never returns normally. Fails the test if called.
+        """
+        pytest.fail("No batch should be submitted")
+
+    monkeypatch.setattr(retrieval, "review_batch", unexpected_review)
+    result = retrieval.practice_pool(client=None, run_turn=None, questions={}, weaknesses="test",
+                                     batch_size=20, papers=[1])
+    assert result == retrieval.PracticeResult([], [])
