@@ -233,6 +233,7 @@ def retrieval_main() -> int:
 
     parser = argparse.ArgumentParser(description="Find practice questions for your weaknesses.")
     parser.add_argument("--data", default="data/o_level_maths.jsonl")
+    parser.add_argument("--syllabus", default=retrieval.TAXONOMY_PATH, help="Path to the syllabus JSON file")
     parser.add_argument("--batch-size", type=int, default=20)
     parser.add_argument("--papers", type=int, nargs="+", help="Paper numbers to review")
     parser.add_argument("--chat", action="store_true", help="Open the original chat")
@@ -242,16 +243,16 @@ def retrieval_main() -> int:
     if not 1 <= args.batch_size <= retrieval.MAX_BATCH_SIZE:
         parser.error(f"--batch-size must be between 1 and {retrieval.MAX_BATCH_SIZE}")
     try:
-        taxonomy = retrieval.load_taxonomy()
+        taxonomy = retrieval.load_taxonomy(args.syllabus)
         papers = (retrieval.select_papers(papers=args.papers, taxonomy=taxonomy)
                   if args.papers is not None else None)
-        questions = retrieval.load_questions(path=args.data)
+        questions = retrieval.load_questions(path=args.data, taxonomy=taxonomy)
         if not questions:
             print("No questions found.")
             return 0
         if papers is None:
             papers = prompt_papers(taxonomy["papers"])
-        questions = retrieval.filter_papers(questions=questions, papers=papers)
+        questions = retrieval.filter_papers(questions=questions, papers=papers, taxonomy=taxonomy)
         if not questions:
             print("No questions found for the selected papers.")
             return 0
@@ -266,7 +267,8 @@ def retrieval_main() -> int:
         with OpenAI(api_key=api_key, base_url=get_api_url()) as client:
             result = retrieval.practice_pool(client=client, run_turn=partial(run_turn, stop_after_tool=True),
                                              questions=questions,
-                                             weaknesses=weaknesses, batch_size=args.batch_size, papers=papers)
+                                             weaknesses=weaknesses, batch_size=args.batch_size, papers=papers,
+                                             taxonomy=taxonomy)
         pool = result.questions
         for failure in result.failures:
             print(f"Batch {failure.number} failed ({', '.join(failure.question_ids)}): {failure.error}",

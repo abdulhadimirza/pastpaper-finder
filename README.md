@@ -1,4 +1,4 @@
-# O-Level Maths Question Review
+# O-Level Past Paper Question Review
 
 Enter your weaknesses to get a practice pool of relevant questions. The language model reviews every question in the selected papers directly, in parallel batches of up to 20.
 
@@ -51,7 +51,19 @@ Use `syllabuses/syllabus_4024.json` for official syllabus IDs and names. The `sy
 
 The loader checks IDs, names and parent relationships against the taxonomy. Each review includes the question text, topic names, skills and solution steps.
 
-Use `--data PATH` for another 4024 dataset. The practice pool displays question text and metadata. Solutions remain in the data and are included in the model review.
+Use `--data PATH` for another dataset. Maths is the default syllabus. To review
+another Cambridge subject, supply its matching syllabus JSON and question file.
+For example, once both files are available
+
+```powershell
+uv run python main.py --syllabus syllabuses/syllabus_0625.json --data data/o_level_physics.jsonl
+```
+
+Each run uses one syllabus and one dataset. The syllabus must use the existing
+`papers`, `topics` and nested `subtopics` structure. The extraction prompt in
+`prompts/past_paper_to_jsonl.md` accepts the matching syllabus as an attachment.
+The practice pool displays question text and metadata. Solutions remain in the
+data and are included in the model review.
 
 ## Tests
 

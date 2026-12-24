@@ -1,6 +1,8 @@
 <path/to/paper>
 <path/to/markscheme>
-C:\Users\abdul\Desktop\pastpaper-finder\tmp
-C:\Users\abdul\Desktop\pastpaper-finder\prompts\past_paper_to_jsonl.md
+<path/to/matching-syllabus.json>
+tmp/
+prompts/past_paper_to_jsonl.md
 
-Apply the prompt to the given paper. Use tmp/ folder for temporary storage, but use it such that other agents can use it in parallel too, like creating separate subfolder or something
+Apply the prompt to the given paper using the matching syllabus and mark scheme.
+Use a separate subfolder of tmp/ for temporary storage so other agents can work in parallel.

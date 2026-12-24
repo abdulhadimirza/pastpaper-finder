@@ -43,13 +43,16 @@ class Taxonomy(TypedDict):
 
 
 @lru_cache
-def load_taxonomy() -> Taxonomy:
+def load_taxonomy(path: str | Path = TAXONOMY_PATH) -> Taxonomy:
     """Load and cache syllabus names and subtopic relationships.
+
+    Args:
+        path: Path to the syllabus JSON file.
 
     Returns:
         The syllabus papers, topics and subtopics indexed by ID.
     """
-    data = json.loads(TAXONOMY_PATH.read_text(encoding="utf-8"))
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
     papers: dict[int, str] = {}
     for paper in data["papers"]:
         number, name = paper["number"], paper["name"]
@@ -125,17 +128,18 @@ class TurnRunner(Protocol):
         ...
 
 
-def load_questions(*, path: str | Path) -> Questions:
+def load_questions(*, path: str | Path, taxonomy: Taxonomy | None = None) -> Questions:
     """Read and validate questions from a JSONL file.
 
     Args:
         path: Path to the question file.
+        taxonomy: Syllabus labels to validate against, or the default maths syllabus.
 
     Returns:
         Validated questions indexed by ID in file order.
     """
     questions: Questions = {}
-    taxonomy = load_taxonomy()
+    taxonomy = load_taxonomy() if taxonomy is None else taxonomy
     with Path(path).open(encoding="utf-8") as source:
         for line_number, line in enumerate(source, 1):
             if not line.strip():
@@ -181,17 +185,18 @@ def select_papers(*, papers: Iterable[int], taxonomy: Taxonomy) -> set[int]:
     return set(values)
 
 
-def filter_papers(*, questions: Questions, papers: Iterable[int]) -> Questions:
+def filter_papers(*, questions: Questions, papers: Iterable[int], taxonomy: Taxonomy | None = None) -> Questions:
     """Keep questions from the selected papers.
 
     Args:
         questions: Questions indexed by ID.
         papers: Requested paper numbers.
+        taxonomy: Syllabus labels to validate against, or the default maths syllabus.
 
     Returns:
         Questions from the selected papers, indexed by ID.
     """
-    selected = select_papers(papers=papers, taxonomy=load_taxonomy())
+    selected = select_papers(papers=papers, taxonomy=load_taxonomy() if taxonomy is None else taxonomy)
     return {qid: question for qid, question in questions.items() if question["paper"] in selected}
 
 
@@ -357,6 +362,7 @@ class PracticeResult:
 
 def practice_pool(*, client: OpenAI, run_turn: TurnRunner, questions: Questions, weaknesses: str,
                   batch_size: int, papers: Iterable[int],
+                  taxonomy: Taxonomy | None = None,
                   review_reasoning_effort: ReasoningEffort | None = None) -> PracticeResult:
     """Review all questions in the selected papers concurrently.
 
@@ -367,6 +373,7 @@ def practice_pool(*, client: OpenAI, run_turn: TurnRunner, questions: Questions,
         weaknesses: Student's description of their weaknesses.
         batch_size: Maximum questions per review.
         papers: Requested paper numbers.
+        taxonomy: Syllabus labels to validate against, or the default maths syllabus.
         review_reasoning_effort: Optional thinking effort for relevance review.
 
     Returns:
@@ -374,7 +381,7 @@ def practice_pool(*, client: OpenAI, run_turn: TurnRunner, questions: Questions,
     """
     if type(batch_size) is not int or not 1 <= batch_size <= MAX_BATCH_SIZE:
         raise ValueError(f"batch_size must be between 1 and {MAX_BATCH_SIZE}")
-    selected = list(filter_papers(questions=questions, papers=papers).values())
+    selected = list(filter_papers(questions=questions, papers=papers, taxonomy=taxonomy).values())
     if not selected:
         return PracticeResult(questions=[], failures=[])
 

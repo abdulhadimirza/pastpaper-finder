@@ -1,7 +1,8 @@
 # Past paper to JSONL prompt
 
-Copy the prompt below into an AI chat and attach the past paper PDF and
-`syllabuses/syllabus_4024.json`. Attach the matching mark scheme if available.
+Copy the prompt below into an AI chat and attach the past paper PDF and the
+matching Cambridge syllabus JSON from `syllabuses/`. Attach the matching mark
+scheme if available.
 
 ---
 
@@ -16,9 +17,9 @@ topic IDs, names, parent relationships and paper numbers.
 - Create one record per numbered question. Keep all its lettered or roman-numeral
   parts together, in order, with their labels and instructions. Include necessary
   shared context. Exclude cover pages, blank pages and general exam instructions.
-- Transcribe the full question accurately, including mathematical notation,
-  units, tables, given values and requested rounding. Use plain text with clear
-  notation such as `x^2`, `sqrt(3)` and `35 degrees`. Preserve meaningful
+- Transcribe the full question accurately, including subject notation, units,
+  tables, given values and requested precision where applicable. Use clear
+  plain text notation, such as `x^2` or `H2O` where appropriate. Preserve meaningful
   line breaks with JSON escapes (`\n`).
 - Put diagram descriptions directly in `question_text` where the diagram appears,
   using `[Diagram: ...]`. Describe the exact visible structure so an LLM can
@@ -58,13 +59,13 @@ Use exactly these keys in every JSON object.
   `topics`, in the same order.
 - `subtopic_names` is the array of exact syllabus names corresponding to
   `subtopics`, in the same order.
-- `skills` is a nonempty array of short, specific mathematical techniques
-  needed, such as `"solving linear equations"` or `"using the sine rule"`.
+- `skills` is a nonempty array of short, specific skills needed to answer the
+  question, such as `"balancing chemical equations"` or `"evaluating source reliability"`.
   Choose skills that will help match student weaknesses.
-- `solution_steps` is a nonempty array of concise, correct steps to solve
-  all parts, labelled by part where useful. Include calculations and final
-  answers with units and required precision. Use the mark scheme if attached,
-  and verify the mathematics independently.
+- `solution_steps` is a nonempty array of concise, correct guidance for all
+  parts, labelled by part where useful. Include calculations and final answers
+  where applicable, or expected reasoning and marking points for written answers.
+  Use the mark scheme if attached and check the answer independently.
 
 Select only topics actually tested. Include the parent topic of every selected
 subtopic, with no duplicate IDs. Use the syllabus's exact names and IDs as
@@ -72,7 +73,8 @@ strings, including IDs such as `"2.10"`. Check that every name matches its ID.
 
 ## Example record
 
-This is an illustrative record. Use the actual PDF contents and identifiers.
+This maths example illustrates the format. Use the actual PDF contents and
+the attached syllabus for the selected subject.
 
 ~~~json
 {"id":"4024_s26_qp_22_Q2","year":2026,"paper":2,"question_number":2,"question_text":"Triangle ABC is shown below.\n[Diagram: AB and AC have matching tick marks. Angle BAC is labelled 40 degrees. B and C are joined by the base BC.]\nFind angle ABC.","topics":["4"],"subtopics":["4.6"],"topic_names":["Geometry"],"subtopic_names":["Angles"],"skills":["angles in an isosceles triangle"],"solution_steps":["AB = AC, so angles ABC and BCA are equal.","Subtract 40 degrees from 180 degrees.","Divide 140 degrees by 2 to get 70 degrees."]}
