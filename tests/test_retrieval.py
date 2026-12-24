@@ -18,13 +18,11 @@ def question_file(tmp_path):
     """
     records = [
         {"id": "example-1", "year": 2024, "paper": 1, "question_number": 1,
-         "question_text": "Solve 3x + 7 = 22.", "topics": ["2"], "subtopics": ["2.5"],
-         "topic_names": ["Algebra and graphs"], "subtopic_names": ["Equations"],
+         "question_text": "Solve 3x + 7 = 22.",
          "skills": ["linear equations"], "solution_steps": ["Subtract 7.", "Divide by 3."]},
         {"id": "example-2", "year": 2024, "paper": 2, "question_number": 2,
          "question_text": "Find angle ABC in an isosceles triangle.",
-         "topics": ["4"], "subtopics": ["4.6"], "topic_names": ["Geometry"],
-         "subtopic_names": ["Angles"], "skills": ["isosceles triangles"],
+         "skills": ["isosceles triangles"],
          "solution_steps": ["Find the equal base angles."]},
     ]
     path = tmp_path / "questions.jsonl"
@@ -32,59 +30,39 @@ def question_file(tmp_path):
     return path
 
 
-def test_taxonomy_and_multi_topic_labels(tmp_path):
-    """Check taxonomy and multi-topic labels survive loading.
-
-    Args:
-        tmp_path: Temporary test directory.
-
-    Returns:
-        None. Verifies the expected behavior.
-    """
-    taxonomy = retrieval.load_taxonomy()
-    assert len(taxonomy["topics"]) == 9
-    assert len(taxonomy["subtopics"]) == 68
-    assert taxonomy["subtopics"]["1.10"] == ("1", "Limits of accuracy")
-    question = {
-        "id": "multi", "year": 2026, "paper": 1, "question_number": 3,
-        "question_text": "Find the shaded area.",
-        "topics": ["4", "5"], "subtopics": ["4.4", "4.7", "5.5"],
-        "topic_names": ["Geometry", "Mensuration"],
-        "subtopic_names": ["Similarity", "Circle theorems I", "Compound shapes and parts of shapes"],
-        "skills": ["similar triangles"], "solution_steps": ["Find the area."],
-    }
-    path = tmp_path / "questions.jsonl"
-    path.write_text(json.dumps(question) + "\n", encoding="utf-8")
-    assert retrieval.load_questions(path=path)["multi"] == question
+def test_syllabus_requires_only_papers(tmp_path, question_file):
+    """Load questions using a syllabus with only paper definitions."""
+    path = tmp_path / "syllabus.json"
+    path.write_text(json.dumps({"papers": [{"number": 1, "name": "Paper 1"},
+                                          {"number": 2, "name": "Paper 2"}]}), encoding="utf-8")
+    syllabus = retrieval.load_taxonomy(path)
+    assert syllabus == {"papers": {1: "Paper 1", 2: "Paper 2"}}
+    questions = retrieval.load_questions(path=question_file, taxonomy=syllabus)
+    assert list(questions) == ["example-1", "example-2"]
+    assert not {"topics", "subtopics", "topic_names", "subtopic_names"} & questions["example-1"].keys()
 
 
-@pytest.mark.parametrize(("field", "value", "error"), [
-    ("topics", ["99"], "Unknown topic"),
-    ("subtopics", ["2.99"], "Unknown subtopic"),
-    ("topics", ["4"], "parents"),
-    ("topic_names", ["Geometry"], "topic_names must match"),
-    ("subtopic_names", ["Inequalities"], "subtopic_names must match"),
-    ("subtopics", ["2.5", "2.5"], "duplicates"),
-    ("topics", [2], "nonempty list of strings"),
+@pytest.mark.parametrize(("field", "value"), [
+    ("id", ""), ("question_text", " "), ("year", []), ("question_number", []),
+    ("skills", []), ("skills", [1]), ("solution_steps", [" "]),
 ])
-def test_invalid_labels_report_line(tmp_path, question_file, field, value, error):
-    """Check invalid labels report the source line.
-
-    Args:
-        tmp_path: Temporary test directory.
-        question_file: Sample question file.
-        field: Label field to change.
-        value: Value to process.
-        error: Expected error text.
-
-    Returns:
-        None. Verifies the expected behavior.
-    """
+def test_invalid_question_fields_report_line(tmp_path, question_file, field, value):
     question = retrieval.load_questions(path=question_file)["example-1"]
     question[field] = value
     path = tmp_path / "invalid.jsonl"
     path.write_text("\n" + json.dumps(question), encoding="utf-8")
-    with pytest.raises(ValueError, match=rf"line 2: .*{error}"):
+    with pytest.raises(ValueError, match=rf"line 2: .*{field}"):
+        retrieval.load_questions(path=path)
+
+
+def test_duplicate_ids_and_extra_fields(tmp_path, question_file):
+    question = retrieval.load_questions(path=question_file)["example-1"]
+    question["extra"] = {"source": "legacy"}
+    path = tmp_path / "extra.jsonl"
+    path.write_text(json.dumps(question), encoding="utf-8")
+    assert retrieval.load_questions(path=path)["example-1"] == question
+    path.write_text((json.dumps(question) + "\n") * 2, encoding="utf-8")
+    with pytest.raises(ValueError, match=r"line 2: .*duplicate ID"):
         retrieval.load_questions(path=path)
 
 

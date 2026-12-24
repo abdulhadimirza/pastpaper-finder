@@ -38,8 +38,7 @@ def test_cli_filters_before_api_or_embedding(tmp_path, monkeypatch, capsys):
     """
     path = tmp_path / "questions.jsonl"
     question = {"id": "one", "year": 2025, "paper": 1, "question_number": 1,
-                "question_text": "Solve x = 1.", "topics": ["2"], "subtopics": ["2.5"],
-                "topic_names": ["Algebra and graphs"], "subtopic_names": ["Equations"],
+                "question_text": "Solve x = 1.",
                 "skills": ["equations"], "solution_steps": ["Read x."]}
     path.write_text(json.dumps(question), encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["main.py", "--data", str(path), "--papers", "2"])
@@ -70,8 +69,7 @@ def test_cli_prints_partial_results(tmp_path, monkeypatch, capsys):
         None. Verifies the expected behavior.
     """
     question = {"id": "one", "year": 2025, "paper": 1, "question_number": 1,
-                "question_text": "Solve x = 1.", "topics": ["2"], "subtopics": ["2.5"],
-                "topic_names": ["Algebra and graphs"], "subtopic_names": ["Equations"],
+                "question_text": "Solve x = 1.",
                 "skills": ["equations"], "solution_steps": ["Read x."]}
     path = tmp_path / "questions.jsonl"
     path.write_text(json.dumps(question), encoding="utf-8")

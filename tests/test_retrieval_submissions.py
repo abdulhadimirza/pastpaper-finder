@@ -31,8 +31,7 @@ def test_review_submission_validation():
         None. Verifies the expected behavior.
     """
     batch = [{
-        "id": "q1", "question_text": "Solve an equation", "topic_names": ["Algebra"],
-        "subtopic_names": ["Equations"], "skills": ["equations"], "solution_steps": ["Solve."],
+        "id": "q1", "question_text": "Solve an equation", "skills": ["equations"], "solution_steps": ["Solve."],
     }]
     calls = []
     runner = make_runner("submit_relevant_ids", {"accepted_ids": ["q1", " q1 "]}, calls)
@@ -40,7 +39,13 @@ def test_review_submission_validation():
                                   reasoning_effort="low") == ["q1"]
     assert calls[0]["reasoning_effort"] == "low"
     payload = json.loads(calls[0]["messages"][1]["content"].rsplit("\n", 1)[1])
-    assert payload["questions"][0]["skills"] == ["equations"]
+    assert payload["questions"] == batch
+    legacy_batch = [{**batch[0], "year": 2024, "paper": 1, "topics": ["2"], "topic_names": ["Algebra"]}]
+    legacy_calls = []
+    retrieval.review_batch(client=None, run_turn=make_runner("submit_relevant_ids", {"accepted_ids": []}, legacy_calls),
+                           weaknesses="equations", batch=legacy_batch)
+    legacy_payload = json.loads(legacy_calls[0]["messages"][1]["content"].rsplit("\n", 1)[1])
+    assert legacy_payload["questions"] == batch
     assert retrieval.review_batch(client=None, run_turn=make_runner("submit_relevant_ids", {"accepted_ids": []}, []),
                                   weaknesses="equations", batch=batch) == []
     for ids in (["other"], [""], [1], "q1"):

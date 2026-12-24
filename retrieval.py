@@ -21,10 +21,6 @@ class Question(TypedDict):
     paper: int  # Syllabus paper number, used to filter questions.
     question_number: str | int  # Question number as shown on the paper.
     question_text: str  # Full question prompt, including any diagram description.
-    topics: list[str]  # IDs of the syllabus topics tested by the question.
-    subtopics: list[str]  # IDs of the more specific syllabus areas tested.
-    topic_names: list[str]  # Syllabus names corresponding to topics, in order.
-    subtopic_names: list[str]  # Syllabus names corresponding to subtopics, in order.
     skills: list[str]  # Specific skills needed to solve the question.
     solution_steps: list[str]  # Ordered steps for solving the question.
 
@@ -38,20 +34,11 @@ type ReasoningEffort = Literal["low", "high", "max"]
 
 class Taxonomy(TypedDict):
     papers: dict[int, str]
-    topics: dict[str, str]
-    subtopics: dict[str, tuple[str, str]]
 
 
 @lru_cache
 def load_taxonomy(path: str | Path = TAXONOMY_PATH) -> Taxonomy:
-    """Load and cache syllabus names and subtopic relationships.
-
-    Args:
-        path: Path to the syllabus JSON file.
-
-    Returns:
-        The syllabus papers, topics and subtopics indexed by ID.
-    """
+    """Load and cache the paper definitions from a syllabus JSON file."""
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     papers: dict[int, str] = {}
     for paper in data["papers"]:
@@ -61,52 +48,7 @@ def load_taxonomy(path: str | Path = TAXONOMY_PATH) -> Taxonomy:
         papers[number] = name
     if not papers:
         raise ValueError("Syllabus must define at least one paper")
-    topics: dict[str, str] = {}
-    subtopics: dict[str, tuple[str, str]] = {}
-    for topic in data["topics"]:
-        topic_id = topic["id"]
-        if topic_id in topics:
-            raise ValueError(f"Duplicate topic ID {topic_id} in taxonomy")
-        topics[topic_id] = topic["name"]
-        for subtopic in topic["subtopics"]:
-            subtopic_id = subtopic["id"]
-            if subtopic_id in subtopics or subtopic_id.split(".")[0] != topic_id:
-                raise ValueError(f"Invalid subtopic ID {subtopic_id} in taxonomy")
-            subtopics[subtopic_id] = (topic_id, subtopic["name"])
-    return {"papers": papers, "topics": topics, "subtopics": subtopics}
-
-
-def validate_labels(*, question: Question, taxonomy: Taxonomy) -> None:
-    """Check that question labels agree with the syllabus.
-
-    Args:
-        question: Question whose labels are checked.
-        taxonomy: Valid syllabus IDs and names.
-
-    Returns:
-        None. Raises ValueError if labels do not match the syllabus.
-    """
-    for field in ("topics", "subtopics", "topic_names", "subtopic_names"):
-        values = question[field]
-        if not isinstance(values, list) or not values or not all(
-            isinstance(value, str) and value.strip() for value in values
-        ):
-            raise ValueError(f"{field} must be a nonempty list of strings")
-        if len(values) != len(set(values)):
-            raise ValueError(f"{field} must not contain duplicates")
-    for topic_id in question["topics"]:
-        if topic_id not in taxonomy["topics"]:
-            raise ValueError(f"Unknown topic ID {topic_id}")
-    for subtopic_id in question["subtopics"]:
-        if subtopic_id not in taxonomy["subtopics"]:
-            raise ValueError(f"Unknown subtopic ID {subtopic_id}")
-    parents = {taxonomy["subtopics"][sid][0] for sid in question["subtopics"]}
-    if set(question["topics"]) != parents:
-        raise ValueError("topics must match the parents of subtopics")
-    if question["topic_names"] != [taxonomy["topics"][tid] for tid in question["topics"]]:
-        raise ValueError("topic_names must match topics in order")
-    if question["subtopic_names"] != [taxonomy["subtopics"][sid][1] for sid in question["subtopics"]]:
-        raise ValueError("subtopic_names must match subtopics in order")
+    return {"papers": papers}
 
 
 class TurnRunner(Protocol):
@@ -133,7 +75,7 @@ def load_questions(*, path: str | Path, taxonomy: Taxonomy | None = None) -> Que
 
     Args:
         path: Path to the question file.
-        taxonomy: Syllabus labels to validate against, or the default maths syllabus.
+        taxonomy: Syllabus paper definitions, or the default maths syllabus.
 
     Returns:
         Validated questions indexed by ID in file order.
@@ -159,7 +101,6 @@ def load_questions(*, path: str | Path, taxonomy: Taxonomy | None = None) -> Que
                         isinstance(item, str) and item.strip() for item in question[field]
                     ):
                         raise ValueError(f"{field} must be a nonempty list of strings")
-                validate_labels(question=question, taxonomy=taxonomy)
                 if question["id"] in questions:
                     raise ValueError(f"duplicate ID {question['id']}")
                 questions[question["id"]] = question
@@ -173,7 +114,7 @@ def select_papers(*, papers: Iterable[int], taxonomy: Taxonomy) -> set[int]:
 
     Args:
         papers: Requested paper numbers.
-        taxonomy: Valid syllabus IDs and names.
+        taxonomy: Valid syllabus paper numbers and names.
 
     Returns:
         The validated set of paper numbers.
@@ -191,7 +132,7 @@ def filter_papers(*, questions: Questions, papers: Iterable[int], taxonomy: Taxo
     Args:
         questions: Questions indexed by ID.
         papers: Requested paper numbers.
-        taxonomy: Syllabus labels to validate against, or the default maths syllabus.
+        taxonomy: Syllabus paper definitions, or the default maths syllabus.
 
     Returns:
         Questions from the selected papers, indexed by ID.
@@ -319,7 +260,7 @@ def review_batch(*, client: OpenAI, run_turn: TurnRunner, weaknesses: str,
         return list(dict.fromkeys(ids))
 
     payload = [{key: question[key] for key in (
-        "id", "question_text", "topic_names", "subtopic_names", "skills", "solution_steps"
+        "id", "question_text", "skills", "solution_steps"
     )} for question in batch]
     return submit(
         client=client,
@@ -327,9 +268,9 @@ def review_batch(*, client: OpenAI, run_turn: TurnRunner, weaknesses: str,
         prompt="""Evaluate each question independently against the student's specific weaknesses.
 A question is highly relevant when solving it, or a meaningful part of it, requires a specified
 skill. Interpret how the student relates skills, including qualifiers and combinations. Prioritize
-the specific weakness over broad topic labels. Use question_text, skills and solution_steps to
+the specific weakness. Use question_text, skills and solution_steps to
 judge what solving the question actually requires. Accept questions directly testing the specified
-skills, including prerequisites when directly targeted. A different topic label can still be relevant.
+skills, including prerequisites when directly targeted.
 Reject questions that merely share a keyword, object or broad topic, or match only a broad part
 of the description without testing the specified weakness. When the description links skills,
 look for their use together where appropriate. Accept all relevant questions, including zero.
@@ -373,7 +314,7 @@ def practice_pool(*, client: OpenAI, run_turn: TurnRunner, questions: Questions,
         weaknesses: Student's description of their weaknesses.
         batch_size: Maximum questions per review.
         papers: Requested paper numbers.
-        taxonomy: Syllabus labels to validate against, or the default maths syllabus.
+        taxonomy: Syllabus paper definitions, or the default maths syllabus.
         review_reasoning_effort: Optional thinking effort for relevance review.
 
     Returns:
