@@ -127,7 +127,7 @@ def test_direct_review_runs_all_batches_in_parallel(monkeypatch):
 
     monkeypatch.setattr(retrieval, "review_batch", review)
     result = retrieval.practice_pool(client=None, run_turn=None, questions=questions,
-                                     weaknesses="equations", batch_size=20, papers=[1])
+                                     student_difficulties="equations", batch_size=20, papers=[1])
     assert sorted(map(len, batches)) == [5, 20, 20]
     assert [q["id"] for q in result.questions] == [str(i) for i in range(45)]
     assert result.failures == []
@@ -154,7 +154,7 @@ def test_direct_review_returns_partial_results(monkeypatch):
 
     monkeypatch.setattr(retrieval, "review_batch", review)
     result = retrieval.practice_pool(client=None, run_turn=None, questions=questions,
-                                     weaknesses="equations", batch_size=2, papers=[1])
+                                     student_difficulties="equations", batch_size=2, papers=[1])
     assert [q["id"] for q in result.questions] == ["0", "1", "4"]
     assert result.failures == [retrieval.BatchFailure(2, ["2", "3"], "RuntimeError: service unavailable")]
 
@@ -167,7 +167,7 @@ def test_batch_size_is_limited(batch_size):
         None. Verifies the expected behavior.
     """
     with pytest.raises(ValueError, match="batch_size"):
-        retrieval.practice_pool(client=None, run_turn=None, questions={}, weaknesses="test",
+        retrieval.practice_pool(client=None, run_turn=None, questions={}, student_difficulties="test",
                                 batch_size=batch_size, papers=[1])
 
 
@@ -186,6 +186,6 @@ def test_empty_selection_does_not_review(monkeypatch):
         pytest.fail("No batch should be submitted")
 
     monkeypatch.setattr(retrieval, "review_batch", unexpected_review)
-    result = retrieval.practice_pool(client=None, run_turn=None, questions={}, weaknesses="test",
+    result = retrieval.practice_pool(client=None, run_turn=None, questions={}, student_difficulties="test",
                                      batch_size=20, papers=[1])
     assert result == retrieval.PracticeResult([], [])

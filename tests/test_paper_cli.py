@@ -41,10 +41,10 @@ def test_cli_filters_before_api_or_embedding(tmp_path, monkeypatch, capsys):
                 "question_text": "Solve x = 1.",
                 "skills": ["equations"], "solution_steps": ["Read x."]}
     path.write_text(json.dumps(question), encoding="utf-8")
-    monkeypatch.setattr(sys, "argv", ["main.py", "--data", str(path), "--papers", "2"])
+    monkeypatch.setattr(sys, "argv", ["main.py", "--syllabus", str(retrieval.DEFAULT_SYLLABUS_PATH), "--data", str(path), "--papers", "2"])
     assert main.retrieval_main() == 0
     assert "No questions found for the selected papers" in capsys.readouterr().out
-    monkeypatch.setattr(sys, "argv", ["main.py", "--data", str(path), "--papers", "3"])
+    monkeypatch.setattr(sys, "argv", ["main.py", "--syllabus", str(retrieval.DEFAULT_SYLLABUS_PATH), "--data", str(path), "--papers", "3"])
     assert main.retrieval_main() == 1
     assert "valid papers" in capsys.readouterr().err
 
@@ -108,8 +108,12 @@ def test_cli_prints_partial_results(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(main, "OpenAI", Client)
     monkeypatch.setattr(main, "get_api_key", lambda: "test")
     monkeypatch.setattr(retrieval, "practice_pool", review)
-    monkeypatch.setattr("builtins.input", lambda _: "equations")
-    monkeypatch.setattr(sys, "argv", ["main.py", "--data", str(path), "--papers", "1"])
+    def respond(prompt):
+        assert prompt == "Describe what the student struggles with.\n> "
+        return "equations"
+
+    monkeypatch.setattr("builtins.input", respond)
+    monkeypatch.setattr(sys, "argv", ["main.py", "--syllabus", str(retrieval.DEFAULT_SYLLABUS_PATH), "--data", str(path), "--papers", "1"])
     assert main.retrieval_main() == 1
     output = capsys.readouterr()
     assert "Solve x = 1." in output.out

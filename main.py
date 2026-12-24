@@ -196,6 +196,11 @@ def main() -> int:
     return 0
 
 
+def prompt_path(label: str, default: str | Path) -> str:
+    """Ask for a path, using the default when the response is blank."""
+    return input(f"{label} [{default}] > ").strip() or str(default)
+
+
 def prompt_papers(available: dict[int, str]) -> set[int]:
     """Ask the user which papers to review.
 
@@ -231,9 +236,9 @@ def retrieval_main() -> int:
 
     import retrieval
 
-    parser = argparse.ArgumentParser(description="Find practice questions for your weaknesses.")
-    parser.add_argument("--data", default="data/o_level_maths.jsonl")
-    parser.add_argument("--syllabus", default=retrieval.DEFAULT_SYLLABUS_PATH, help="Path to the syllabus JSON file")
+    parser = argparse.ArgumentParser(description="Find practice questions for a student's difficulties.")
+    parser.add_argument("--data", help="Path to the question data JSONL file")
+    parser.add_argument("--syllabus", help="Path to the syllabus JSON file")
     parser.add_argument("--batch-size", type=int, default=20)
     parser.add_argument("--papers", type=int, nargs="+", help="Paper numbers to review")
     parser.add_argument("--chat", action="store_true", help="Open the original chat")
@@ -243,10 +248,13 @@ def retrieval_main() -> int:
     if not 1 <= args.batch_size <= retrieval.MAX_BATCH_SIZE:
         parser.error(f"--batch-size must be between 1 and {retrieval.MAX_BATCH_SIZE}")
     try:
-        syllabus = retrieval.load_syllabus(args.syllabus)
+        syllabus_path = (args.syllabus if args.syllabus is not None
+                         else prompt_path("Syllabus path", retrieval.DEFAULT_SYLLABUS_PATH))
+        data_path = args.data if args.data is not None else prompt_path("Data path", "data/o_level_maths.jsonl")
+        syllabus = retrieval.load_syllabus(syllabus_path)
         papers = (retrieval.select_papers(papers=args.papers, syllabus=syllabus)
                   if args.papers is not None else None)
-        questions = retrieval.load_questions(path=args.data, syllabus=syllabus)
+        questions = retrieval.load_questions(path=data_path, syllabus=syllabus)
         if not questions:
             print("No questions found.")
             return 0
@@ -256,9 +264,9 @@ def retrieval_main() -> int:
         if not questions:
             print("No questions found for the selected papers.")
             return 0
-        weaknesses = input("What topics or skills do you struggle with? ").strip()
-        if not weaknesses:
-            print("Enter at least one weakness.")
+        student_difficulties = input("Describe what the student struggles with.\n> ").strip()
+        if not student_difficulties:
+            print("Enter at least one student difficulty.")
             return 1
         api_key = get_api_key()
         if not api_key:
@@ -267,7 +275,7 @@ def retrieval_main() -> int:
         with OpenAI(api_key=api_key, base_url=get_api_url()) as client:
             result = retrieval.practice_pool(client=client, run_turn=partial(run_turn, stop_after_tool=True),
                                              questions=questions,
-                                             weaknesses=weaknesses, batch_size=args.batch_size, papers=papers,
+                                             student_difficulties=student_difficulties, batch_size=args.batch_size, papers=papers,
                                              syllabus=syllabus)
         pool = result.questions
         for failure in result.failures:

@@ -1,6 +1,6 @@
 # Past Paper Question Review
 
-Enter your weaknesses to get a practice pool of relevant questions. The language model reviews every question in the selected papers directly, in parallel batches of up to 20.
+Describe what the student struggles with to get a practice pool of relevant questions. The language model reviews every question in the selected papers directly, in parallel batches of up to 20.
 
 ## Run
 
@@ -35,6 +35,8 @@ Adjust the defaults as needed.
 uv run python main.py --data data/o_level_maths.jsonl --batch-size 20
 ```
 
+When `--syllabus` or `--data` is omitted, the CLI asks for its path. Press Enter to use the displayed default.
+
 Choose one or more papers when prompted. Press Enter to review all papers, or pass them directly with `--papers 1 2` (for example, `--papers 1` for Paper 1 only).
 
 Set `--batch-size` to a value from 1 to 20. All batches start concurrently. If a batch fails, the CLI prints matches from successful batches, reports the failed batches to stderr, and exits with status 1. Use `--chat` for the original chat.
@@ -49,7 +51,7 @@ Use `syllabuses/syllabus_4024.json` for the subject, papers and numbered topics.
 {"id":"example-1","year":2024,"paper":1,"question_number":1,"question_text":"Triangle ABC is shown below.\n[Diagram: AB = AC, angle BAC = 40 degrees.]\nFind angle ABC.","skills":["isosceles triangles"],"solution_steps":["The base angles are equal.","Divide 140 degrees by 2 to get 70 degrees."]}
 ```
 
-The loader validates the required fields, checks paper numbers against the syllabus and rejects duplicate IDs. Extra fields in older datasets are accepted. Each review includes the subject, full topic list, student weaknesses, question text, skills and solution steps. Review instructions are sent in the system message and batch data in the user message.
+The loader validates the required fields, checks paper numbers against the syllabus and rejects duplicate IDs. Extra fields in older datasets are accepted. Each review includes the subject, full topic list, student difficulties, question text, skills and solution steps. Review instructions are sent in the system message and batch data in the user message.
 
 Use `--data PATH` for another dataset. Maths is the default syllabus. To review
 another Cambridge subject, supply its matching syllabus JSON and question file.
