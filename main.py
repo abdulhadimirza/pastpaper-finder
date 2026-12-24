@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 from openai import OpenAI, OpenAIError, omit
 from openai.types.chat import ChatCompletionMessageParam, ChatCompletionToolParam
 
+import subject_data
 from retrieval import Messages, ReasoningEffort, ToolHandler
 
 ENV_FILE = Path(__file__).with_name(".env")
@@ -201,6 +202,21 @@ def prompt_path(label: str, default: str | Path) -> str:
     return input(f"{label} [{default}] > ").strip() or str(default)
 
 
+def prompt_subject(available: dict[str, str]) -> str:
+    """Ask the user to select a discovered subject."""
+    if not available:
+        raise ValueError("No subjects found in the syllabuses folder")
+    codes = list(available)
+    print("Select subject")
+    for number, code in enumerate(codes, 1):
+        print(f"  {number} · {available[code]} ({code})")
+    while True:
+        answer = input("Select subject > ").strip()
+        if answer.isascii() and answer.isdigit() and 1 <= int(answer) <= len(codes):
+            return codes[int(answer) - 1]
+        print("Enter one of the listed subject numbers.")
+
+
 def prompt_papers(available: dict[int, str]) -> set[int]:
     """Ask the user which papers to review.
 
@@ -237,6 +253,8 @@ def retrieval_main() -> int:
     import retrieval
 
     parser = argparse.ArgumentParser(description="Find practice questions for a student's difficulties.")
+    parser.add_argument("--subject", help="Subject code, e.g. 4024")
+    parser.add_argument("--syllabus-version", help="Syllabus period, e.g. 2025-2027")
     parser.add_argument("--data", help="Path to the question data JSONL file")
     parser.add_argument("--syllabus", help="Path to the syllabus JSON file")
     parser.add_argument("--batch-size", type=int, default=20)
@@ -247,11 +265,24 @@ def retrieval_main() -> int:
         return main()
     if not 1 <= args.batch_size <= retrieval.MAX_BATCH_SIZE:
         parser.error(f"--batch-size must be between 1 and {retrieval.MAX_BATCH_SIZE}")
+    if args.syllabus and args.syllabus_version:
+        parser.error("Use either --syllabus or --syllabus-version")
     try:
-        syllabus_path = (args.syllabus if args.syllabus is not None
-                         else prompt_path("Syllabus path", retrieval.DEFAULT_SYLLABUS_PATH))
-        data_path = args.data if args.data is not None else prompt_path("Data path", "data/o_level_maths.jsonl")
+        # Explicit file pairs also support custom datasets outside the catalogue.
+        code = args.subject
+        if code is None and not (args.syllabus and args.data and not args.syllabus_version):
+            code = prompt_subject(subject_data.available_subjects())
+        if args.syllabus:
+            syllabus_path = args.syllabus
+        else:
+            assert code is not None  # A subject is required when no syllabus is supplied.
+            syllabus_path = subject_data.select_syllabus(code, args.syllabus_version)
         syllabus = retrieval.load_syllabus(syllabus_path)
+        if args.data:
+            data_path = args.data
+        else:
+            assert code is not None  # A subject is required when no data file is supplied.
+            data_path, _ = subject_data.build_questions(code, syllabus)
         papers = (retrieval.select_papers(papers=args.papers, syllabus=syllabus)
                   if args.papers is not None else None)
         questions = retrieval.load_questions(path=data_path, syllabus=syllabus)

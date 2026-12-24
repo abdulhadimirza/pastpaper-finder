@@ -12,7 +12,7 @@ from openai import OpenAI
 from openai.types.chat import ChatCompletionMessageParam, ChatCompletionToolParam
 
 MAX_BATCH_SIZE = 20
-DEFAULT_SYLLABUS_PATH = Path(__file__).parent / "syllabuses" / "syllabus_4024.json"
+DEFAULT_SYLLABUS_PATH = Path(__file__).parent / "syllabuses" / "4024" / "2025-2027.json"
 
 
 class Question(TypedDict):

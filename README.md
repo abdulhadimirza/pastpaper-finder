@@ -29,13 +29,17 @@ LLM_API_KEY=your-api-key
 
 Reasoning settings are sent by default for the original endpoint. For another endpoint that supports `reasoning_effort`, set `LLM_REASONING_ENABLED=true`. Otherwise leave it unset or set it to `false`. Provider-specific thinking options are only sent to the original endpoint. Existing installations can continue using `DEEPSEEK_API_KEY` with that endpoint.
 
-Adjust the defaults as needed.
+Choose a subject from the menu or pass its code directly.
 
 ```powershell
-uv run python main.py --data data/o_level_maths.jsonl --batch-size 20
+uv run python main.py --subject 4024 --papers 1 2 --batch-size 20
 ```
 
-When `--syllabus` or `--data` is omitted, the CLI asks for its path. Press Enter to use the displayed default.
+The CLI selects the syllabus whose filename covers the current year. Use
+`--syllabus-version 2025-2027` to select an older version. If no version or
+multiple versions cover the current year, select a version explicitly.
+Custom datasets can supply both `--syllabus PATH` and `--data PATH` to skip
+the subject menu. Either path can also override the corresponding subject default.
 
 Choose one or more papers when prompted. Press Enter to review all papers, or pass them directly with `--papers 1 2` (for example, `--papers 1` for Paper 1 only).
 
@@ -43,9 +47,33 @@ Set `--batch-size` to a value from 1 to 20. All batches start concurrently. If a
 
 ## Question data
 
-Edit `data/o_level_maths.jsonl`. Each line is one JSON object. IDs must be unique. Put diagram descriptions inside `question_text` in the order they should appear. Use JSON's `\n` escape for line breaks.
+The repository tracks subject definitions under `syllabuses/<code>/<start>-<end>.json`.
+Add local materials under the matching subject code.
 
-Use `syllabuses/syllabus_4024.json` for the subject, papers and numbered topics. Each question requires an integer `paper` listed in the syllabus. For 4024, 1 is non-calculator and 2 is calculator. `skills` is a nonempty list of specific techniques or abilities used. `solution_steps` is a nonempty list of steps needed to answer the question.
+```text
+syllabuses/4024/2025-2027.json
+data/4024/papers/2025/4024_s25_qp_22.pdf
+data/4024/papers/2025/4024_s25_ms_22.pdf
+data/4024/questions/4024_s25_qp_22.jsonl
+data/4024/derived/questions.jsonl
+```
+
+Edit the component files in `questions/`. Each line is one JSON object.
+Keep IDs stable and unique across components. Put diagram descriptions inside
+`question_text` in the order they should appear. Use JSON's `\n` escape for line breaks.
+The CLI validates and rebuilds the derived file from the component files.
+To validate or rebuild separately, run
+
+```powershell
+uv run python -m subject_data --subject 4024 --check
+uv run python -m subject_data --subject 4024
+```
+
+The syllabus defines the subject, papers and numbered topics. Each question
+requires an integer `paper` listed in the selected syllabus. `skills` and
+`solution_steps` are nonempty lists. Preserve the full component code in
+the filename and ID, including the session and variant. The builder checks that
+each ID begins with the component filename stem followed by an underscore.
 
 ```json
 {"id":"example-1","year":2024,"paper":1,"question_number":1,"question_text":"Triangle ABC is shown below.\n[Diagram: AB = AC, angle BAC = 40 degrees.]\nFind angle ABC.","skills":["isosceles triangles"],"solution_steps":["The base angles are equal.","Divide 140 degrees by 2 to get 70 degrees."]}
@@ -53,18 +81,17 @@ Use `syllabuses/syllabus_4024.json` for the subject, papers and numbered topics.
 
 The loader validates the required fields, checks paper numbers against the syllabus and rejects duplicate IDs. Extra fields in older datasets are accepted. Each review includes the subject, full topic list, student difficulties, question text, skills and solution steps. Review instructions are sent in the system message and batch data in the user message.
 
-Use `--data PATH` for another dataset. Maths is the default syllabus. To review
-another Cambridge subject, supply its matching syllabus JSON and question file.
-For example, once both files are available
-
-```powershell
-uv run python main.py --syllabus syllabuses/syllabus_0625.json --data data/o_level_physics.jsonl
-```
-
-Each run uses one syllabus and one dataset. The syllabus must define `syllabus` and `years` as strings, a `papers` array of objects with integer `number` and string `name` fields, and a `topics` array of numbered strings such as `"1 Number"` and `"1.1 Types of number"`. Preserve the official numbering and order. The extraction prompt in
+Each syllabus must define `syllabus` and `years` as strings, a `papers`
+array of objects with integer `number` and string `name` fields, and a
+`topics` array of numbered strings. Preserve the official numbering and order.
+The extraction prompt in
 `prompts/past_paper_to_jsonl.md` accepts the matching syllabus as an attachment.
 The practice pool displays question text and metadata. Solutions remain in the
 data and are included in the model review.
+
+Real PDFs, extracted questions and derived files stay in the ignored `data/`
+folder. The repository includes original synthetic fixtures in `tests/fixtures/`
+for testing. Review rights before sharing exam material or syllabus text.
 
 ## Tests
 

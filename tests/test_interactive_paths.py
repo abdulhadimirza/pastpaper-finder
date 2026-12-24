@@ -1,48 +1,47 @@
 import sys
 
-import pytest
-
 import main
 import retrieval
+import subject_data
 
 
-@pytest.mark.parametrize(
-    ("flags", "answers", "syllabus_path", "data_path", "prompt_count"),
-    [
-        ([], ["", "  "], str(retrieval.DEFAULT_SYLLABUS_PATH), "data/o_level_maths.jsonl", 2),
-        ([], ["custom.json", "questions.jsonl"], "custom.json", "questions.jsonl", 2),
-        (["--syllabus", "given.json"], ["questions.jsonl"], "given.json", "questions.jsonl", 1),
-        (["--data", "given.jsonl"], ["custom.json"], "custom.json", "given.jsonl", 1),
-        (["--syllabus", "given.json", "--data", "given.jsonl"], [], "given.json", "given.jsonl", 0),
-    ],
-)
-def test_paths_prompt_only_when_omitted(
-    monkeypatch, flags, answers, syllabus_path, data_path, prompt_count
-):
-    prompts = []
-    paths = []
-    responses = iter(answers)
+def test_subject_menu_retries_and_selects():
+    """Choose a listed subject after invalid input."""
+    from unittest.mock import patch
 
-    def respond(prompt):
-        prompts.append(prompt)
-        return next(responses)
+    with patch("builtins.input", side_effect=["", "99", "2"]):
+        assert main.prompt_subject({"4024": "Mathematics", "5054": "Physics"}) == "5054"
 
-    def load_syllabus(path):
-        paths.append(path)
-        return {"papers": {1: "Paper 1"}}
 
-    def load_questions(*, path, syllabus):
-        paths.append(path)
-        return {}
+def test_cli_resolves_subject_and_current_syllabus(monkeypatch, tmp_path):
+    """The selected subject drives both paths before review begins."""
+    calls = []
+    syllabus_path = tmp_path / "syllabus.json"
+    data_path = tmp_path / "questions.jsonl"
+    monkeypatch.setattr(sys, "argv", ["main.py"])
+    monkeypatch.setattr(subject_data, "available_subjects", lambda: {"4024": "Maths", "5054": "Physics"})
+    monkeypatch.setattr("builtins.input", lambda _: "2")
 
-    monkeypatch.setattr(sys, "argv", ["main.py", *flags])
-    monkeypatch.setattr("builtins.input", respond)
-    monkeypatch.setattr(retrieval, "load_syllabus", load_syllabus)
-    monkeypatch.setattr(retrieval, "load_questions", load_questions)
+    def select(code, version):
+        calls.append(("syllabus", code, version))
+        return syllabus_path
+
+    def build(code, syllabus):
+        calls.append(("data", code, syllabus))
+        return data_path, 0
+
+    monkeypatch.setattr(subject_data, "select_syllabus", select)
+    monkeypatch.setattr(subject_data, "build_questions", build)
+    monkeypatch.setattr(retrieval, "load_syllabus", lambda path: {"papers": {1: "Paper 1"}})
+    monkeypatch.setattr(retrieval, "load_questions", lambda **kwargs: {})
     assert main.retrieval_main() == 0
-    assert paths == [syllabus_path, data_path]
-    assert len(prompts) == prompt_count
-    if "--syllabus" not in flags:
-        assert str(retrieval.DEFAULT_SYLLABUS_PATH) in prompts[0]
-    if "--data" not in flags:
-        assert "data/o_level_maths.jsonl" in prompts[-1]
+    assert calls == [("syllabus", "5054", None), ("data", "5054", {"papers": {1: "Paper 1"}})]
+
+
+def test_explicit_file_pair_skips_menu(monkeypatch):
+    """Custom datasets can still supply both paths directly."""
+    monkeypatch.setattr(sys, "argv", ["main.py", "--syllabus", "custom.json", "--data", "custom.jsonl"])
+    monkeypatch.setattr("builtins.input", lambda _: (_ for _ in ()).throw(AssertionError("Unexpected prompt")))
+    monkeypatch.setattr(retrieval, "load_syllabus", lambda path: {"papers": {1: "Paper 1"}})
+    monkeypatch.setattr(retrieval, "load_questions", lambda **kwargs: {})
+    assert main.retrieval_main() == 0
