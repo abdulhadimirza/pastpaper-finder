@@ -33,22 +33,30 @@ def test_review_submission_validation():
     batch = [{
         "id": "q1", "question_text": "Solve an equation", "skills": ["equations"], "solution_steps": ["Solve."],
     }]
+    syllabus = {"syllabus": "Example Physics", "years": "2025–2027",
+                "papers": {1: "Paper 1"}, "topics": ["1 Forces", "1.1 Motion"]}
     calls = []
     runner = make_runner("submit_relevant_ids", {"accepted_ids": ["q1", " q1 "]}, calls)
     assert retrieval.review_batch(client=None, run_turn=runner, weaknesses="equations", batch=batch,
-                                  reasoning_effort="low") == ["q1"]
+                                  syllabus=syllabus, reasoning_effort="low") == ["q1"]
     assert calls[0]["reasoning_effort"] == "low"
-    payload = json.loads(calls[0]["messages"][1]["content"].rsplit("\n", 1)[1])
+    payload = json.loads(calls[0]["messages"][1]["content"])
     assert payload["questions"] == batch
+    assert payload["syllabus"] == "Example Physics"
+    assert payload["topics"] == ["1 Forces", "1.1 Motion"]
+    assert calls[0]["messages"][0]["role"] == "system"
+    assert "Evaluate each question" in calls[0]["messages"][0]["content"]
+    assert "Use the submit_relevant_ids tool" in calls[0]["messages"][0]["content"]
+    assert calls[0]["messages"][1]["role"] == "user"
     legacy_batch = [{**batch[0], "year": 2024, "paper": 1, "topics": ["2"], "topic_names": ["Algebra"]}]
     legacy_calls = []
     retrieval.review_batch(client=None, run_turn=make_runner("submit_relevant_ids", {"accepted_ids": []}, legacy_calls),
-                           weaknesses="equations", batch=legacy_batch)
-    legacy_payload = json.loads(legacy_calls[0]["messages"][1]["content"].rsplit("\n", 1)[1])
+                           weaknesses="equations", batch=legacy_batch, syllabus=syllabus)
+    legacy_payload = json.loads(legacy_calls[0]["messages"][1]["content"])
     assert legacy_payload["questions"] == batch
     assert retrieval.review_batch(client=None, run_turn=make_runner("submit_relevant_ids", {"accepted_ids": []}, []),
-                                  weaknesses="equations", batch=batch) == []
+                                  weaknesses="equations", batch=batch, syllabus=syllabus) == []
     for ids in (["other"], [""], [1], "q1"):
         with pytest.raises(ValueError):
             retrieval.review_batch(client=None, run_turn=make_runner("submit_relevant_ids", {"accepted_ids": ids}, []),
-                                   weaknesses="equations", batch=batch)
+                                   weaknesses="equations", batch=batch, syllabus=syllabus)

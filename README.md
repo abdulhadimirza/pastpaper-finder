@@ -1,4 +1,4 @@
-# O-Level Past Paper Question Review
+# Past Paper Question Review
 
 Enter your weaknesses to get a practice pool of relevant questions. The language model reviews every question in the selected papers directly, in parallel batches of up to 20.
 
@@ -43,13 +43,13 @@ Set `--batch-size` to a value from 1 to 20. All batches start concurrently. If a
 
 Edit `data/o_level_maths.jsonl`. Each line is one JSON object. IDs must be unique. Put diagram descriptions inside `question_text` in the order they should appear. Use JSON's `\n` escape for line breaks.
 
-Use `syllabuses/syllabus_4024.json` for paper definitions. Each question requires an integer `paper` listed in the syllabus. For 4024, 1 is non-calculator and 2 is calculator. `skills` is a nonempty list of specific techniques or abilities used. `solution_steps` is a nonempty list of steps needed to answer the question.
+Use `syllabuses/syllabus_4024.json` for the subject, papers and numbered topics. Each question requires an integer `paper` listed in the syllabus. For 4024, 1 is non-calculator and 2 is calculator. `skills` is a nonempty list of specific techniques or abilities used. `solution_steps` is a nonempty list of steps needed to answer the question.
 
 ```json
 {"id":"example-1","year":2024,"paper":1,"question_number":1,"question_text":"Triangle ABC is shown below.\n[Diagram: AB = AC, angle BAC = 40 degrees.]\nFind angle ABC.","skills":["isosceles triangles"],"solution_steps":["The base angles are equal.","Divide 140 degrees by 2 to get 70 degrees."]}
 ```
 
-The loader validates the required fields, checks paper numbers against the syllabus and rejects duplicate IDs. Extra fields in older datasets are accepted. Each review includes the ID, question text, skills and solution steps.
+The loader validates the required fields, checks paper numbers against the syllabus and rejects duplicate IDs. Extra fields in older datasets are accepted. Each review includes the subject, full topic list, student weaknesses, question text, skills and solution steps. Review instructions are sent in the system message and batch data in the user message.
 
 Use `--data PATH` for another dataset. Maths is the default syllabus. To review
 another Cambridge subject, supply its matching syllabus JSON and question file.
@@ -59,7 +59,7 @@ For example, once both files are available
 uv run python main.py --syllabus syllabuses/syllabus_0625.json --data data/o_level_physics.jsonl
 ```
 
-Each run uses one syllabus and one dataset. The syllabus must define a `papers` array of objects with integer `number` and string `name` fields. The extraction prompt in
+Each run uses one syllabus and one dataset. The syllabus must define `syllabus` and `years` as strings, a `papers` array of objects with integer `number` and string `name` fields, and a `topics` array of numbered strings such as `"1 Number"` and `"1.1 Types of number"`. Preserve the official numbering and order. The extraction prompt in
 `prompts/past_paper_to_jsonl.md` accepts the matching syllabus as an attachment.
 The practice pool displays question text and metadata. Solutions remain in the
 data and are included in the model review.

@@ -30,16 +30,29 @@ def question_file(tmp_path):
     return path
 
 
-def test_syllabus_requires_only_papers(tmp_path, question_file):
-    """Load questions using a syllabus with only paper definitions."""
+def test_load_syllabus_and_questions(tmp_path, question_file):
+    """Load a subject with numbered topics and paper definitions."""
     path = tmp_path / "syllabus.json"
-    path.write_text(json.dumps({"papers": [{"number": 1, "name": "Paper 1"},
-                                          {"number": 2, "name": "Paper 2"}]}), encoding="utf-8")
-    syllabus = retrieval.load_taxonomy(path)
-    assert syllabus == {"papers": {1: "Paper 1", 2: "Paper 2"}}
-    questions = retrieval.load_questions(path=question_file, taxonomy=syllabus)
+    path.write_text(json.dumps({"syllabus": "Example Physics", "years": "2025–2027",
+                                "topics": ["1 Forces", "1.1 Motion"],
+                                "papers": [{"number": 1, "name": "Paper 1"},
+                                           {"number": 2, "name": "Paper 2"}]}), encoding="utf-8")
+    syllabus = retrieval.load_syllabus(path)
+    assert syllabus == {"syllabus": "Example Physics", "years": "2025–2027",
+                        "topics": ["1 Forces", "1.1 Motion"], "papers": {1: "Paper 1", 2: "Paper 2"}}
+    questions = retrieval.load_questions(path=question_file, syllabus=syllabus)
     assert list(questions) == ["example-1", "example-2"]
     assert not {"topics", "subtopics", "topic_names", "subtopic_names"} & questions["example-1"].keys()
+
+
+@pytest.mark.parametrize("topics", [None, [], "1 Forces", [""], [1]])
+def test_invalid_syllabus_topics(tmp_path, topics):
+    path = tmp_path / "syllabus.json"
+    path.write_text(json.dumps({"syllabus": "Physics", "years": "2025–2027",
+                                "papers": [{"number": 1, "name": "Multiple choice"}],
+                                "topics": topics}), encoding="utf-8")
+    with pytest.raises(ValueError, match="topics"):
+        retrieval.load_syllabus(path)
 
 
 @pytest.mark.parametrize(("field", "value"), [
@@ -107,6 +120,7 @@ def test_direct_review_runs_all_batches_in_parallel(monkeypatch):
             The practice result or accepted IDs for the simulated review, as applicable.
         """
         ids = [q["id"] for q in kwargs["batch"]]
+        assert kwargs["syllabus"]["topics"] == retrieval.load_syllabus()["topics"]
         batches.append(ids)
         barrier.wait()
         return list(reversed(ids))

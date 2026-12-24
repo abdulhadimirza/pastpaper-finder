@@ -19,7 +19,7 @@ def test_prompt_papers_retries_and_defaults(monkeypatch, capsys):
     """
     answers = iter(["3", "bad", "1, 2 2", ""])
     monkeypatch.setattr("builtins.input", lambda _: next(answers))
-    available = retrieval.load_taxonomy()["papers"]
+    available = retrieval.load_syllabus()["papers"]
     assert main.prompt_papers(available) == {1, 2}
     assert main.prompt_papers(available) == {1, 2}
     assert capsys.readouterr().out.count("Enter one or more") == 2
