@@ -51,6 +51,8 @@ Use exactly these keys in every JSON object.
 - `year` is the examination year as an integer.
 - `paper` is the integer paper number on the paper. Do not confuse
   it with a variant number.
+- `variant` is the second digit of the paper code in the filename, as an
+  integer (e.g. `_qp_23` has variant 3).
 - `question_number` is the printed question number, as an integer or string.
 - `question_text` is the full prompt with embedded diagram descriptions.
 - `skills` is a nonempty array of short, specific skills needed to answer the
@@ -83,7 +85,7 @@ This maths example illustrates the format. Use the actual PDF contents and
 the attached syllabus for the selected subject.
 
 ~~~json
-{"id":"4024_s26_qp_22_Q2","year":2026,"paper":2,"question_number":2,"question_text":"Triangle ABC is shown below.\n[Diagram: AB and AC have matching tick marks. Angle BAC is labelled 40 degrees. B and C are joined by the base BC.]\nFind angle ABC.","skills":["angles in an isosceles triangle"],"solution_steps":["AB = AC, so angles ABC and BCA are equal.","Subtract 40 degrees from 180 degrees.","Divide 140 degrees by 2 to get 70 degrees."],"syllabus_coverage":{"2025-2027":{"status":"included"}}}
+{"id":"4024_s26_qp_22_Q2","year":2026,"paper":2,"variant":2,"question_number":2,"question_text":"Triangle ABC is shown below.\n[Diagram: AB and AC have matching tick marks. Angle BAC is labelled 40 degrees. B and C are joined by the base BC.]\nFind angle ABC.","skills":["angles in an isosceles triangle"],"solution_steps":["AB = AC, so angles ABC and BCA are equal.","Subtract 40 degrees from 180 degrees.","Divide 140 degrees by 2 to get 70 degrees."],"syllabus_coverage":{"2025-2027":{"status":"included"}}}
 ~~~
 
 ## Validate and deliver
