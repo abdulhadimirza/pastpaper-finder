@@ -17,7 +17,7 @@ def test_prompt_papers_retries_and_defaults(monkeypatch, capsys):
     Returns:
         None. Verifies the expected behavior.
     """
-    answers = iter(["3", "bad", "1, 2 2", ""])
+    answers = iter(["3", "1 2", "1, 2,2", ""])
     monkeypatch.setattr("builtins.input", lambda _: next(answers))
     available = retrieval.load_syllabus()["papers"]
     assert main.prompt_papers(available) == {1, 2}
@@ -37,7 +37,7 @@ def test_cli_filters_before_api_or_embedding(tmp_path, monkeypatch, capsys):
         None. Verifies the expected behavior.
     """
     path = tmp_path / "questions.jsonl"
-    question = {"id": "one", "year": 2025, "paper": 1, "question_number": 1,
+    question = {"id": "one", "year": 2025, "paper": 1, "variant": 1, "question_number": 1,
                 "question_text": "Solve x = 1.",
                 "skills": ["equations"], "solution_steps": ["Read x."]}
     path.write_text(json.dumps(question), encoding="utf-8")
@@ -68,7 +68,7 @@ def test_cli_prints_partial_results(tmp_path, monkeypatch, capsys):
     Returns:
         None. Verifies the expected behavior.
     """
-    question = {"id": "one", "year": 2025, "paper": 1, "question_number": 1,
+    question = {"id": "one", "year": 2025, "paper": 1, "variant": 1, "question_number": 1,
                 "question_text": "Solve x = 1.",
                 "skills": ["equations"], "solution_steps": ["Read x."],
                 "syllabus_coverage": {"2025-2027": {"status": "included"}}}
@@ -114,7 +114,7 @@ def test_cli_prints_partial_results(tmp_path, monkeypatch, capsys):
         return "equations"
 
     monkeypatch.setattr("builtins.input", respond)
-    monkeypatch.setattr(sys, "argv", ["main.py", "--syllabus", str(retrieval.DEFAULT_SYLLABUS_PATH), "--data", str(path), "--papers", "1"])
+    monkeypatch.setattr(sys, "argv", ["main.py", "--syllabus", str(retrieval.DEFAULT_SYLLABUS_PATH), "--data", str(path), "--papers", "1", "--variants", "1"])
     assert main.retrieval_main() == 1
     output = capsys.readouterr()
     assert "Solve x = 1." in output.out

@@ -17,10 +17,10 @@ def question_file(tmp_path):
         The path to the sample JSONL file.
     """
     records = [
-        {"id": "example-1", "year": 2024, "paper": 1, "question_number": 1,
+        {"id": "example-1", "year": 2024, "paper": 1, "variant": 1, "question_number": 1,
          "question_text": "Solve 3x + 7 = 22.",
          "skills": ["linear equations"], "solution_steps": ["Subtract 7.", "Divide by 3."]},
-        {"id": "example-2", "year": 2024, "paper": 2, "question_number": 2,
+        {"id": "example-2", "year": 2024, "paper": 2, "variant": 2, "question_number": 2,
          "question_text": "Find angle ABC in an isosceles triangle.",
          "skills": ["isosceles triangles"],
          "solution_steps": ["Find the equal base angles."]},

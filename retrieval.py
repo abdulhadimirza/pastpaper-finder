@@ -26,6 +26,7 @@ class Question(TypedDict):
     id: str  # Unique identifier used to retrieve and review this question.
     year: str | int  # Year the past paper was examined.
     paper: int  # Syllabus paper number, used to filter questions.
+    variant: int  # Paper variant number, used to filter questions.
     question_number: str | int  # Question number as shown on the paper.
     question_text: str  # Full question prompt, including any diagram description.
     skills: list[str]  # Specific skills needed to solve the question.
@@ -115,6 +116,8 @@ def load_questions(*, path: str | Path, syllabus: Syllabus | None = None) -> Que
                         raise TypeError(f"{field} must be a string or number")
                 if type(question["paper"]) is not int or question["paper"] not in syllabus["papers"]:
                     raise ValueError("paper must be an integer listed in the syllabus")
+                if type(question["variant"]) is not int or question["variant"] < 1:
+                    raise ValueError("variant must be a positive integer")
                 for field in ("skills", "solution_steps"):
                     if not isinstance(question[field], list) or not question[field] or not all(
                         isinstance(item, str) and item.strip() for item in question[field]
@@ -171,6 +174,22 @@ def filter_papers(*, questions: Questions, papers: Iterable[int], syllabus: Syll
     """
     selected = select_papers(papers=papers, syllabus=load_syllabus() if syllabus is None else syllabus)
     return {qid: question for qid, question in questions.items() if question["paper"] in selected}
+
+
+def select_variants(*, variants: Iterable[int], available: Iterable[int]) -> set[int]:
+    """Validate variant numbers against the available questions."""
+    values = list(variants)
+    valid = set(available)
+    if not values or any(type(number) is not int or number not in valid for number in values):
+        choices = ", ".join(str(number) for number in sorted(valid))
+        raise ValueError(f"Select one or more valid variants ({choices})")
+    return set(values)
+
+
+def filter_variants(*, questions: Questions, variants: Iterable[int]) -> Questions:
+    """Keep questions from the selected variants."""
+    selected = select_variants(variants=variants, available=(q["variant"] for q in questions.values()))
+    return {qid: question for qid, question in questions.items() if question["variant"] in selected}
 
 
 @dataclass
@@ -379,6 +398,7 @@ class PracticeResult:
 
 def practice_pool(*, client: OpenAI, run_turn: TurnRunner, questions: Questions, student_difficulties: str,
                   batch_size: int, papers: Iterable[int],
+                  variants: Iterable[int] | None = None,
                   syllabus: Syllabus | None = None,
                   include_partial: bool = False,
                   review_reasoning_effort: ReasoningEffort | None = None) -> PracticeResult:
@@ -391,6 +411,7 @@ def practice_pool(*, client: OpenAI, run_turn: TurnRunner, questions: Questions,
         student_difficulties: Description of what the student struggles with.
         batch_size: Maximum questions per review.
         papers: Requested paper numbers.
+        variants: Requested variant numbers, or all variants when omitted.
         syllabus: Syllabus paper definitions, or the default maths syllabus.
         include_partial: Allow questions with some parts outside the syllabus.
         review_reasoning_effort: Optional thinking effort for relevance review.
@@ -402,6 +423,8 @@ def practice_pool(*, client: OpenAI, run_turn: TurnRunner, questions: Questions,
         raise ValueError(f"batch_size must be between 1 and {MAX_BATCH_SIZE}")
     syllabus = load_syllabus() if syllabus is None else syllabus
     paper_questions = filter_papers(questions=questions, papers=papers, syllabus=syllabus)
+    if variants is not None:
+        paper_questions = filter_variants(questions=paper_questions, variants=variants)
     coverage = filter_syllabus_coverage(questions=paper_questions, syllabus=syllabus,
                                         include_partial=include_partial)
     selected = list(coverage.questions.values())
@@ -410,7 +433,11 @@ def practice_pool(*, client: OpenAI, run_turn: TurnRunner, questions: Questions,
     if not selected:
         return PracticeResult(questions=[], failures=[], **counts)
 
-    batches = [selected[start:start + batch_size] for start in range(0, len(selected), batch_size)]
+    by_paper: dict[int, list[Question]] = {}
+    for question in selected:
+        by_paper.setdefault(question["paper"], []).append(question)
+    batches = [group[start:start + batch_size] for group in by_paper.values()
+               for start in range(0, len(group), batch_size)]
     accepted: set[str] = set()
     failures: list[BatchFailure] = []
     def review_numbered_batch(number: int, batch: list[Question]) -> list[str]:

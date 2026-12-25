@@ -262,6 +262,29 @@ def prompt_subject(available: dict[str, str]) -> str:
         print("Enter one of the listed subject numbers.")
 
 
+def parse_number_list(value: str) -> list[int]:
+    """Parse comma-separated positive integers, allowing spaces around commas."""
+    parts = [part.strip() for part in value.split(",")]
+    if any(not part.isascii() or not part.isdigit() or int(part) < 1 for part in parts):
+        raise ValueError("Enter positive numbers separated by commas")
+    return list(map(int, parts))
+
+
+def prompt_numbers(*, label: str, available: set[int], example: str) -> set[int]:
+    """Ask for listed numbers, selecting all when the response is blank."""
+    while True:
+        answer = input(f"Select {label} (e.g. {example}; Enter for all) > ").strip()
+        if not answer:
+            return set(available)
+        try:
+            numbers = set(parse_number_list(answer))
+            if not numbers <= available:
+                raise ValueError
+            return numbers
+        except ValueError:
+            print(f"Enter one or more listed {label} numbers separated by commas.")
+
+
 def prompt_papers(available: dict[int, str]) -> set[int]:
     """Ask the user which papers to review.
 
@@ -274,17 +297,14 @@ def prompt_papers(available: dict[int, str]) -> set[int]:
     print("Available papers")
     for number, name in sorted(available.items()):
         print(f"  {number} · {name}")
-    while True:
-        answer = input("Select papers (e.g. 1 2; Enter for all) > ").strip()
-        if not answer:
-            return set(available)
-        try:
-            numbers = [int(value) for value in answer.replace(",", " ").split()]
-            if not numbers or not set(numbers) <= available.keys():
-                raise ValueError
-            return set(numbers)
-        except ValueError:
-            print("Enter one or more listed paper numbers.")
+    return prompt_numbers(label="papers", available=set(available), example="1,2")
+
+
+def prompt_variants(available: set[int]) -> set[int]:
+    """Ask which variants of the selected papers to review."""
+    print("Available variants")
+    print("  " + ", ".join(str(number) for number in sorted(available)))
+    return prompt_numbers(label="variants", available=available, example="1,3")
 
 
 def retrieval_main() -> int:
@@ -303,7 +323,8 @@ def retrieval_main() -> int:
     parser.add_argument("--data", help="Path to the question data JSONL file")
     parser.add_argument("--syllabus", help="Path to the syllabus JSON file")
     parser.add_argument("--batch-size", type=int, default=20)
-    parser.add_argument("--papers", type=int, nargs="+", help="Paper numbers to review")
+    parser.add_argument("--papers", type=parse_number_list, help="Comma-separated paper numbers to review, e.g. 1,2")
+    parser.add_argument("--variants", type=parse_number_list, help="Comma-separated variants to review, e.g. 1,3")
     parser.add_argument("--include-partial", action="store_true",
                         help="Allow questions with some parts outside the selected syllabus")
     parser.add_argument("--chat", action="store_true", help="Open the original chat")
@@ -342,6 +363,10 @@ def retrieval_main() -> int:
         if not questions:
             print("No questions found for the selected papers.")
             return 0
+        available_variants = {question["variant"] for question in questions.values()}
+        variants = (retrieval.select_variants(variants=args.variants, available=available_variants)
+                    if args.variants is not None else prompt_variants(available_variants))
+        questions = retrieval.filter_variants(questions=questions, variants=variants)
         coverage = retrieval.filter_syllabus_coverage(questions=questions, syllabus=syllabus,
                                                       include_partial=args.include_partial)
         if coverage.missing:
@@ -367,6 +392,7 @@ def retrieval_main() -> int:
             result = retrieval.practice_pool(client=client, run_turn=partial(run_turn, stop_after_tool=True),
                                              questions=questions,
                                              student_difficulties=student_difficulties, batch_size=args.batch_size, papers=papers,
+                                             variants=variants,
                                              syllabus=syllabus, include_partial=args.include_partial)
         pool = result.questions
         for failure in result.failures:

@@ -55,7 +55,7 @@ Reasoning settings are sent by default for the original endpoint. For another en
 Choose a subject from the menu or pass its code directly.
 
 ```powershell
-uv run python main.py --subject 4024 --papers 1 2 --batch-size 20
+uv run python main.py --subject 4024 --papers 1,2 --variants 1,3 --batch-size 20
 ```
 
 The CLI selects the syllabus whose filename covers the current year. Use
@@ -64,9 +64,9 @@ multiple versions cover the current year, select a version explicitly.
 Custom datasets can supply both `--syllabus PATH` and `--data PATH` to skip
 the subject menu. Either path can also override the corresponding subject default.
 
-Choose one or more papers when prompted. Press Enter to review all papers, or pass them directly with `--papers 1 2` (for example, `--papers 1` for Paper 1 only).
+Choose papers and variants using comma-separated numbers when prompted. Press Enter to select all. Pass `--papers 1,2` and `--variants 1,3` to select them directly. Variant numbers apply across the selected papers.
 
-Set `--batch-size` to a value from 1 to 20. All batches start concurrently. If a batch fails, the CLI prints matches from successful batches, reports the failed batches to stderr, and exits with status 1. Use `--chat` for the original chat.
+Set `--batch-size` to a value from 1 to 20. Each batch contains questions from one paper number. All batches start concurrently. If a batch fails, the CLI prints matches from successful batches, reports the failed batches to stderr, and exits with status 1. Use `--chat` for the original chat.
 
 ## Question data
 
@@ -93,13 +93,13 @@ uv run python -m subject_data --subject 4024
 ```
 
 The syllabus defines the subject, papers and numbered topics. Each question
-requires an integer `paper` listed in the selected syllabus. `skills` and
+requires an integer `paper` listed in the selected syllabus and a positive integer `variant`. `skills` and
 `solution_steps` are nonempty lists. Preserve the full component code in
 the filename and ID, including the session and variant. The builder checks that
 each ID begins with the component filename stem followed by an underscore.
 
 ```json
-{"id":"example-1","year":2024,"paper":1,"question_number":1,"question_text":"Triangle ABC is shown below.\n[Diagram: AB = AC, angle BAC = 40 degrees.]\nFind angle ABC.","skills":["isosceles triangles"],"solution_steps":["The base angles are equal.","Divide 140 degrees by 2 to get 70 degrees."]}
+{"id":"example-1","year":2024,"paper":1,"variant":1,"question_number":1,"question_text":"Triangle ABC is shown below.\n[Diagram: AB = AC, angle BAC = 40 degrees.]\nFind angle ABC.","skills":["isosceles triangles"],"solution_steps":["The base angles are equal.","Divide 140 degrees by 2 to get 70 degrees."]}
 ```
 
 The loader validates the required fields, checks paper numbers against the syllabus and rejects duplicate IDs. Extra fields in older datasets are accepted. Each review includes the subject, full topic list, student difficulties, question text, skills and solution steps. Review instructions are sent in the system message and batch data in the user message.

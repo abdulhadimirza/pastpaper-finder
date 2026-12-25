@@ -9,7 +9,7 @@ import retrieval
 
 
 def make_question(qid, coverage=None):
-    question = {"id": qid, "year": 2024, "paper": 1, "question_number": 1,
+    question = {"id": qid, "year": 2024, "paper": 1, "variant": 1, "question_number": 1,
                 "question_text": "Solve x = 1.", "skills": ["equations"],
                 "solution_steps": ["Read x."]}
     if coverage is not None:
@@ -87,7 +87,7 @@ def test_uncertain_is_valid_but_cli_excludes_it(tmp_path, monkeypatch, capsys):
     path.write_text(json.dumps(question), encoding="utf-8")
     assert retrieval.load_questions(path=path)["a"] == question
     monkeypatch.setattr(sys, "argv", ["main.py", "--syllabus", str(retrieval.DEFAULT_SYLLABUS_PATH),
-                                     "--data", str(path), "--papers", "1", "--include-partial"])
+                                     "--data", str(path), "--papers", "1", "--variants", "1", "--include-partial"])
     monkeypatch.setattr(main, "get_api_key", lambda: pytest.fail("No API key needed"))
     assert main.retrieval_main() == 0
     assert "Excluded 1 question(s) with uncertain syllabus coverage" in capsys.readouterr().out
@@ -112,7 +112,7 @@ def test_cli_skips_api_when_coverage_missing(tmp_path, monkeypatch, capsys):
     path = tmp_path / "questions.jsonl"
     path.write_text(json.dumps(make_question("a")), encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["main.py", "--syllabus", str(retrieval.DEFAULT_SYLLABUS_PATH),
-                                     "--data", str(path), "--papers", "1", "--include-partial"])
+                                     "--data", str(path), "--papers", "1", "--variants", "1", "--include-partial"])
     monkeypatch.setattr(main, "get_api_key", lambda: pytest.fail("No API key needed"))
     assert main.retrieval_main() == 0
     assert "Excluded 1 question(s) without coverage" in capsys.readouterr().out
@@ -126,7 +126,7 @@ def test_cli_partial_option_and_reason(tmp_path, monkeypatch, capsys, include_pa
     ]
     path = tmp_path / "questions.jsonl"
     path.write_text("\n".join(map(json.dumps, questions)), encoding="utf-8")
-    argv = ["main.py", "--syllabus", str(retrieval.DEFAULT_SYLLABUS_PATH), "--data", str(path), "--papers", "1"]
+    argv = ["main.py", "--syllabus", str(retrieval.DEFAULT_SYLLABUS_PATH), "--data", str(path), "--papers", "1", "--variants", "1"]
     if include_partial:
         argv.append("--include-partial")
 
