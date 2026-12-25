@@ -9,8 +9,7 @@ For each question, add or update `syllabus_coverage` using this structure:
 ```json
 "syllabus_coverage": {
   "2025-2027": {
-    "status": "included",
-    "reason": "All parts are covered by the target syllabus."
+    "status": "included"
   }
 }
 ```
@@ -23,8 +22,10 @@ Use one status per question:
 - `uncertain` — the available syllabus information is insufficient to decide.
 
 Assess the knowledge, skills, methods and depth required by every subpart.
-Check the detailed syllabus objectives and restrictions. Give a brief, specific
-reason, identifying affected subparts where applicable.
+Check the detailed syllabus objectives and restrictions. Omit `reason` for
+`included`. For all other statuses, give a brief, specific `reason`, identifying
+affected subparts where applicable. Remove any existing `reason` if the target
+status becomes `included`.
 
 Preserve all existing fields, question text, solutions, IDs and record order.
 Preserve coverage entries for other syllabus versions.

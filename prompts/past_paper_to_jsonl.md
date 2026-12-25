@@ -61,14 +61,15 @@ Use exactly these keys in every JSON object.
   where applicable, or expected reasoning and marking points for written answers.
   Use the mark scheme if attached and check the answer independently.
 - `syllabus_coverage` is an object keyed by the target syllabus version from the
-  Markdown filename (for example, `2025-2027`). Its value contains `status` and
-  a nonempty `reason` explaining the classification.
+  Markdown filename (for example, `2025-2027`). Its value contains `status`.
+  Include a nonempty `reason` only when the status is not `included`.
 
 Classify each numbered question against the one supplied target syllabus. Check
 every subpart and the required methods and depth against the detailed objectives.
 Use `included` if all parts are within scope, `partial` if some are outside,
 `excluded` if all are outside, and `uncertain` if the syllabus evidence is
-insufficient. Identify affected parts in the reason when useful. Preserve the
+insufficient. Omit `reason` for `included` and identify affected parts in the
+reason for other statuses when useful. Preserve the
 complete question and solution for every status.
 
 Use the syllabus to identify specific skills actually tested across the
@@ -82,14 +83,15 @@ This maths example illustrates the format. Use the actual PDF contents and
 the attached syllabus for the selected subject.
 
 ~~~json
-{"id":"4024_s26_qp_22_Q2","year":2026,"paper":2,"question_number":2,"question_text":"Triangle ABC is shown below.\n[Diagram: AB and AC have matching tick marks. Angle BAC is labelled 40 degrees. B and C are joined by the base BC.]\nFind angle ABC.","skills":["angles in an isosceles triangle"],"solution_steps":["AB = AC, so angles ABC and BCA are equal.","Subtract 40 degrees from 180 degrees.","Divide 140 degrees by 2 to get 70 degrees."],"syllabus_coverage":{"2025-2027":{"status":"included","reason":"The question uses angle properties of isosceles triangles."}}}
+{"id":"4024_s26_qp_22_Q2","year":2026,"paper":2,"question_number":2,"question_text":"Triangle ABC is shown below.\n[Diagram: AB and AC have matching tick marks. Angle BAC is labelled 40 degrees. B and C are joined by the base BC.]\nFind angle ABC.","skills":["angles in an isosceles triangle"],"solution_steps":["AB = AC, so angles ABC and BCA are equal.","Subtract 40 degrees from 180 degrees.","Divide 140 degrees by 2 to get 70 degrees."],"syllabus_coverage":{"2025-2027":{"status":"included"}}}
 ~~~
 
 ## Validate and deliver
 
 Check every numbered question against the PDF, every diagram against its image,
 all IDs for uniqueness, and paper numbers against the paper. Check that each
-coverage entry uses the supplied target version, a valid status and a nonempty reason.
+coverage entry uses the supplied target version and a valid status. Require a
+nonempty reason for every status except `included`, which must omit it.
 Ensure each record parses as JSON and contains all required fields. Write UTF-8
 JSONL with one complete JSON object per line, no surrounding array, no blank
 lines and no Markdown fences.
