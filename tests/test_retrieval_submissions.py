@@ -33,7 +33,7 @@ def test_review_submission_validation():
     batch = [{
         "id": "q1", "question_text": "Solve an equation", "skills": ["equations"], "solution_steps": ["Solve."],
     }]
-    syllabus = {"syllabus": "Example Physics", "years": "2025–2027",
+    syllabus = {"syllabus": "Example Physics", "years": "2025-2027",
                 "papers": {1: "Paper 1"}, "topics": ["1 Forces", "1.1 Motion"]}
     calls = []
     runner = make_runner("submit_relevant_ids", {"accepted_ids": ["q1", " q1 "]}, calls)

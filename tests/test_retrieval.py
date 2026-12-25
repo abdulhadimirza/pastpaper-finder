@@ -33,12 +33,12 @@ def question_file(tmp_path):
 def test_load_syllabus_and_questions(tmp_path, question_file):
     """Load a subject with numbered topics and paper definitions."""
     path = tmp_path / "syllabus.json"
-    path.write_text(json.dumps({"syllabus": "Example Physics", "years": "2025–2027",
+    path.write_text(json.dumps({"syllabus": "Example Physics", "years": "2025-2027",
                                 "topics": ["1 Forces", "1.1 Motion"],
                                 "papers": [{"number": 1, "name": "Paper 1"},
                                            {"number": 2, "name": "Paper 2"}]}), encoding="utf-8")
     syllabus = retrieval.load_syllabus(path)
-    assert syllabus == {"syllabus": "Example Physics", "years": "2025–2027",
+    assert syllabus == {"syllabus": "Example Physics", "years": "2025-2027",
                         "topics": ["1 Forces", "1.1 Motion"], "papers": {1: "Paper 1", 2: "Paper 2"}}
     questions = retrieval.load_questions(path=question_file, syllabus=syllabus)
     assert list(questions) == ["example-1", "example-2"]
@@ -48,7 +48,7 @@ def test_load_syllabus_and_questions(tmp_path, question_file):
 @pytest.mark.parametrize("topics", [None, [], "1 Forces", [""], [1]])
 def test_invalid_syllabus_topics(tmp_path, topics):
     path = tmp_path / "syllabus.json"
-    path.write_text(json.dumps({"syllabus": "Physics", "years": "2025–2027",
+    path.write_text(json.dumps({"syllabus": "Physics", "years": "2025-2027",
                                 "papers": [{"number": 1, "name": "Multiple choice"}],
                                 "topics": topics}), encoding="utf-8")
     with pytest.raises(ValueError, match="topics"):
