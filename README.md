@@ -1,5 +1,28 @@
 # Past Paper Question Review
 
+## Download past papers
+
+Run the standalone downloader from this folder.
+
+```powershell
+uv run python download_papers.py
+```
+
+Enter a four digit subject code such as `4024` and an inclusive year range such
+as `18-26` or `2018-2026`. The script downloads available summer and winter
+question papers and mark schemes from PapaCambridge into
+`data/<subject>/papers/<year>/`, retaining their original filenames.
+
+The script uses Python's standard library. It skips existing files with a PDF
+header and end marker, retries temporary failures, and writes new downloads
+through temporary files. If the CAIE index is unavailable or has no matching
+entries, it checks possible filenames directly. This fallback can make many
+requests. Missing files are counted in the final summary. A nonzero exit status
+means no files were found or at least one download failed.
+
+An internet connection and access to PapaCambridge are required. The script
+does not create question JSONL files or update the syllabus.
+
 Describe what the student struggles with to get a practice pool of relevant questions. The language model reviews every question in the selected papers directly, in parallel batches of up to 20.
 
 ## Run
