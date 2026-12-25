@@ -2,8 +2,8 @@
   "syllabus": "Cambridge O Level Physics 5054",
   "years": "2026-2028",
   "papers": [
-    {"number": 1, "name": null},
-    {"number": 2, "name": null}
+    {"number": 1, "name": "MCQs"},
+    {"number": 2, "name": "Theory"}
   ],
   "topics": [
     "1 Motion, forces and energy",
