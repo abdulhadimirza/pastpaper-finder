@@ -5,18 +5,26 @@ from collections.abc import Callable
 from datetime import date
 from functools import partial
 from pathlib import Path
-from typing import cast
+from threading import Lock
+from typing import Literal, cast
 
 from dotenv import load_dotenv
 from openai import OpenAI, OpenAIError, omit
-from openai.types.chat import ChatCompletionMessageParam, ChatCompletionToolParam
+from openai.types.chat import (
+    ChatCompletionMessage,
+    ChatCompletionMessageParam,
+    ChatCompletionToolParam,
+)
 
 import subject_data
-from retrieval import Messages, ReasoningEffort, ToolHandler
+from retrieval import Messages, ReasoningEffort, ToolHandler, review_batch_number
 
 ENV_FILE = Path(__file__).with_name(".env")
 DEFAULT_API_URL = "https://api.deepseek.com"
 DEFAULT_MODEL = "deepseek-flash"
+DEBUG_MODE: Literal["off", "summary", "full"] = "off"
+_DEBUG_LOCK = Lock()
+_PREVIEW_LENGTH = 160
 
 
 def get_api_url() -> str:
@@ -62,18 +70,49 @@ TOOLS: list[ChatCompletionToolParam] = [
 TOOL_MAP: dict[str, ToolHandler] = {"get_date": get_date}
 
 
-def print_exchange(label: str, value: object) -> None:
+def debug_preview(value: object) -> str:
+    """Return a short single-line preview for debug summaries."""
+    text = " ".join(str(value).split()) if value is not None else ""
+    return text if len(text) <= _PREVIEW_LENGTH else text[:_PREVIEW_LENGTH] + "…"
+
+
+def summarize_response(message: ChatCompletionMessage) -> dict[str, object]:
+    """Summarize a response without including provider reasoning."""
+    return {
+        "preview": debug_preview(message.content),
+        "tool_names": [call.function.name for call in (message.tool_calls or []) if call.type == "function"],
+    }
+
+
+def summarize_tool_result(content: str) -> dict[str, str]:
+    """Summarize a tool result for debug output."""
+    return {"preview": debug_preview(content)}
+
+
+def print_exchange(label: str, value: object, *, summary: Callable[[], object]) -> None:
     """Display an exchange for debugging.
 
     Args:
         label: Heading for the payload.
         value: Value to process.
+        summary: Builds a summary only when summary mode is enabled.
 
     Returns:
         None. Prints the label and value to the console.
     """
-    print(f"\n--- {label} ---", flush=True)
-    print(json.dumps(value, indent=2, ensure_ascii=False, default=str), flush=True)
+    if DEBUG_MODE == "off":
+        return
+    if DEBUG_MODE not in {"summary", "full"}:
+        raise ValueError("DEBUG_MODE must be 'off', 'summary', or 'full'.")
+    payload = summary() if DEBUG_MODE == "summary" else value
+    try:
+        formatted = json.dumps(payload, indent=2, ensure_ascii=False, default=str)
+    except (TypeError, ValueError, RecursionError):
+        formatted = repr(payload)
+    batch = review_batch_number.get()
+    prefix = f"Batch {batch} · " if batch is not None else ""
+    with _DEBUG_LOCK:
+        print(f"\n--- {prefix}{label} ---\n{formatted}", file=sys.stderr, flush=True)
 
 
 def run_turn(*, client: OpenAI, messages: Messages,
@@ -102,7 +141,11 @@ def run_turn(*, client: OpenAI, messages: Messages,
     send_reasoning = reasoning_enabled == "true" if reasoning_enabled else use_default_provider
     thinking_options = {"thinking": {"type": "enabled"}} if use_default_provider and send_reasoning else None
     for round_number in range(1, 11):
-        print_exchange(f"LLM request {round_number} · messages", messages)
+        print_exchange(f"LLM request {round_number} · messages", messages, summary=lambda: {
+            "message_count": len(messages),
+            "last_role": messages[-1].get("role") if messages else None,
+            "preview": debug_preview(messages[-1].get("content")) if messages else "",
+        })
         response = client.chat.completions.create(
             model=get_model(),
             messages=messages,
@@ -112,9 +155,10 @@ def run_turn(*, client: OpenAI, messages: Messages,
             extra_body=thinking_options,
         )
         message = response.choices[0].message
-        print_exchange(f"LLM response {round_number}", message.model_dump(exclude_none=True))
         # Preserve provider response fields, including reasoning content for tool calls.
-        messages.append(cast(ChatCompletionMessageParam, message.model_dump(exclude_none=True)))
+        message_data = message.model_dump(exclude_none=True)
+        print_exchange(f"LLM response {round_number}", message_data, summary=partial(summarize_response, message))
+        messages.append(cast(ChatCompletionMessageParam, message_data))
         if not message.tool_calls:
             return message.content or ""
 
@@ -130,7 +174,8 @@ def run_turn(*, client: OpenAI, messages: Messages,
                 content = json.dumps({"result": result})
             except (KeyError, TypeError, ValueError) as error:
                 content = json.dumps({"error": str(error)})
-            print_exchange(f"Tool result · {call.function.name}", json.loads(content))
+            print_exchange(f"Tool result · {call.function.name}", json.loads(content) if DEBUG_MODE == "full" else None,
+                           summary=partial(summarize_tool_result, content))
             messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
         if stop_after_tool and handled:
             return message.content or ""

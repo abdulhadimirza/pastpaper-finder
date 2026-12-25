@@ -3,6 +3,7 @@
 import json
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import lru_cache, partial
 from pathlib import Path
@@ -12,6 +13,7 @@ from openai import OpenAI
 from openai.types.chat import ChatCompletionMessageParam, ChatCompletionToolParam
 
 MAX_BATCH_SIZE = 20
+review_batch_number: ContextVar[int | None] = ContextVar("review_batch_number", default=None)
 DEFAULT_SYLLABUS_PATH = Path(__file__).parent / "syllabuses" / "4024" / "2025-2027.json"
 
 
@@ -28,7 +30,7 @@ class Question(TypedDict):
     question_text: str  # Full question prompt, including any diagram description.
     skills: list[str]  # Specific skills needed to solve the question.
     solution_steps: list[str]  # Ordered steps for solving the question.
-    syllabus_coverage: NotRequired[dict[str, Coverage]]
+    syllabus_coverage: NotRequired[dict[str, Coverage]] # Syllabus coverage for this question for the selected syllabus (if present)
 
 
 type Questions = dict[str, Question]
@@ -411,10 +413,17 @@ def practice_pool(*, client: OpenAI, run_turn: TurnRunner, questions: Questions,
     batches = [selected[start:start + batch_size] for start in range(0, len(selected), batch_size)]
     accepted: set[str] = set()
     failures: list[BatchFailure] = []
+    def review_numbered_batch(number: int, batch: list[Question]) -> list[str]:
+        token = review_batch_number.set(number)
+        try:
+            return review_batch(client=client, run_turn=run_turn, student_difficulties=student_difficulties,
+                                batch=batch, syllabus=syllabus, reasoning_effort=review_reasoning_effort)
+        finally:
+            review_batch_number.reset(token)
+
     with ThreadPoolExecutor(max_workers=len(batches)) as executor:
-        reviews = [executor.submit(review_batch, client=client, run_turn=run_turn, student_difficulties=student_difficulties,
-                                     batch=batch, syllabus=syllabus, reasoning_effort=review_reasoning_effort)
-                   for batch in batches]
+        reviews = [executor.submit(review_numbered_batch, number, batch)
+                   for number, batch in enumerate(batches, 1)]
         for number, (batch, review) in enumerate(zip(batches, reviews), 1):
             try:
                 accepted.update(review.result())

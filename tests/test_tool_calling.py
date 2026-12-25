@@ -9,7 +9,7 @@ import main
 
 
 @pytest.mark.parametrize("effort", [None, "low"])
-def test_get_date_full_flow(capsys, effort):
+def test_get_date_full_flow(capsys, monkeypatch, effort):
     """Check the date tool completes a full chat round.
 
     Args:
@@ -19,6 +19,7 @@ def test_get_date_full_flow(capsys, effort):
     Returns:
         None. Verifies the expected behavior.
     """
+    monkeypatch.setattr(main, "DEBUG_MODE", "full")
     requests = []
 
     def respond(request):
@@ -59,7 +60,7 @@ def test_get_date_full_flow(capsys, effort):
     result = requests[1]["messages"][2]
     assert result["tool_call_id"] == "call_1"
     assert json.loads(result["content"]) == {"result": date.today().isoformat()}
-    output = capsys.readouterr().out
+    output = capsys.readouterr().err
     assert "LLM request 1" in output
     assert "LLM response 1" in output
     assert "first step" in output
