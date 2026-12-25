@@ -6,13 +6,18 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import lru_cache, partial
 from pathlib import Path
-from typing import Literal, Protocol, TypedDict
+from typing import Literal, NotRequired, Protocol, TypedDict
 
 from openai import OpenAI
 from openai.types.chat import ChatCompletionMessageParam, ChatCompletionToolParam
 
 MAX_BATCH_SIZE = 20
 DEFAULT_SYLLABUS_PATH = Path(__file__).parent / "syllabuses" / "4024" / "2025-2027.json"
+
+
+class Coverage(TypedDict):
+    status: Literal["included", "partial", "excluded", "uncertain"]
+    reason: NotRequired[str]
 
 
 class Question(TypedDict):
@@ -23,6 +28,7 @@ class Question(TypedDict):
     question_text: str  # Full question prompt, including any diagram description.
     skills: list[str]  # Specific skills needed to solve the question.
     solution_steps: list[str]  # Ordered steps for solving the question.
+    syllabus_coverage: NotRequired[dict[str, Coverage]]
 
 
 type Questions = dict[str, Question]
@@ -112,6 +118,19 @@ def load_questions(*, path: str | Path, syllabus: Syllabus | None = None) -> Que
                         isinstance(item, str) and item.strip() for item in question[field]
                     ):
                         raise ValueError(f"{field} must be a nonempty list of strings")
+                if "syllabus_coverage" in question:
+                    coverage = question["syllabus_coverage"]
+                    if not isinstance(coverage, dict):
+                        raise ValueError("syllabus_coverage must be an object")
+                    for period, entry in coverage.items():
+                        if not isinstance(period, str) or not period.strip() or not isinstance(entry, dict):
+                            raise ValueError("syllabus_coverage must map periods to objects")
+                        if entry.get("status") not in ("included", "partial", "excluded", "uncertain"):
+                            raise ValueError(f"syllabus_coverage {period}: invalid status")
+                        if "reason" in entry and (not isinstance(entry["reason"], str) or not entry["reason"].strip()):
+                            raise ValueError(f"syllabus_coverage {period}: reason must be a nonempty string")
+                        if entry["status"] != "included" and "reason" not in entry:
+                            raise ValueError(f"syllabus_coverage {period}: reason is required for {entry['status']}")
                 if question["id"] in questions:
                     raise ValueError(f"duplicate ID {question['id']}")
                 questions[question["id"]] = question
@@ -150,6 +169,36 @@ def filter_papers(*, questions: Questions, papers: Iterable[int], syllabus: Syll
     """
     selected = select_papers(papers=papers, syllabus=load_syllabus() if syllabus is None else syllabus)
     return {qid: question for qid, question in questions.items() if question["paper"] in selected}
+
+
+@dataclass
+class CoverageSelection:
+    questions: Questions
+    missing: int = 0
+    partial: int = 0
+    excluded: int = 0
+    uncertain: int = 0
+
+
+def filter_syllabus_coverage(*, questions: Questions, syllabus: Syllabus,
+                             include_partial: bool = False) -> CoverageSelection:
+    """Select questions covered by the chosen syllabus period and count omissions."""
+    result = CoverageSelection(questions={})
+    for qid, question in questions.items():
+        entry = question.get("syllabus_coverage", {}).get(syllabus["years"])
+        if entry is None:
+            result.missing += 1
+        elif entry["status"] not in ("included", "partial", "excluded", "uncertain"):
+            raise ValueError(f"Invalid syllabus coverage status for question {qid}")
+        elif entry["status"] == "uncertain":
+            result.uncertain += 1
+        elif entry["status"] == "excluded":
+            result.excluded += 1
+        elif entry["status"] == "partial" and not include_partial:
+            result.partial += 1
+        else:
+            result.questions[qid] = question
+    return result
 
 
 def tool_definition(*, name: str, description: str, properties: ToolProperties) -> list[ChatCompletionToolParam]:
@@ -273,9 +322,13 @@ def review_batch(*, client: OpenAI, run_turn: TurnRunner, student_difficulties: 
             raise ValueError("Selected ID is outside this batch")
         return list(dict.fromkeys(ids))
 
-    payload = [{key: question[key] for key in (
+    payload: list[dict[str, object]] = [{key: question[key] for key in (
         "id", "question_text", "skills", "solution_steps"
     )} for question in batch]
+    for item, question in zip(payload, batch):
+        entry = question.get("syllabus_coverage", {}).get(syllabus["years"])
+        if entry and entry["status"] == "partial":
+            item["syllabus_coverage"] = entry
     return submit(
         client=client,
         run_turn=run_turn,
@@ -285,7 +338,8 @@ A question is highly relevant when solving it, or a meaningful part of it, requi
 skill. Interpret how the student relates skills, including qualifiers and combinations. Prioritize
 the specific difficulty. Use question_text, skills and solution_steps to
 judge what solving the question actually requires. Accept questions directly testing the specified
-skills, including prerequisites when directly targeted.
+skills, including prerequisites when directly targeted. For partial coverage, use the coverage
+reason to judge only the parts within the selected syllabus.
 Reject questions that merely share a keyword, object or broad topic, or match only a broad part
 of the description without testing the specified difficulty. When the description links skills,
 look for their use together where appropriate. Accept all relevant questions, including zero.
@@ -315,11 +369,16 @@ class PracticeResult:
 
     questions: list[Question]
     failures: list[BatchFailure]
+    missing_coverage: int = 0
+    excluded_partial: int = 0
+    excluded_coverage: int = 0
+    uncertain_coverage: int = 0
 
 
 def practice_pool(*, client: OpenAI, run_turn: TurnRunner, questions: Questions, student_difficulties: str,
                   batch_size: int, papers: Iterable[int],
                   syllabus: Syllabus | None = None,
+                  include_partial: bool = False,
                   review_reasoning_effort: ReasoningEffort | None = None) -> PracticeResult:
     """Review all questions in the selected papers concurrently.
 
@@ -331,6 +390,7 @@ def practice_pool(*, client: OpenAI, run_turn: TurnRunner, questions: Questions,
         batch_size: Maximum questions per review.
         papers: Requested paper numbers.
         syllabus: Syllabus paper definitions, or the default maths syllabus.
+        include_partial: Allow questions with some parts outside the syllabus.
         review_reasoning_effort: Optional thinking effort for relevance review.
 
     Returns:
@@ -339,9 +399,14 @@ def practice_pool(*, client: OpenAI, run_turn: TurnRunner, questions: Questions,
     if type(batch_size) is not int or not 1 <= batch_size <= MAX_BATCH_SIZE:
         raise ValueError(f"batch_size must be between 1 and {MAX_BATCH_SIZE}")
     syllabus = load_syllabus() if syllabus is None else syllabus
-    selected = list(filter_papers(questions=questions, papers=papers, syllabus=syllabus).values())
+    paper_questions = filter_papers(questions=questions, papers=papers, syllabus=syllabus)
+    coverage = filter_syllabus_coverage(questions=paper_questions, syllabus=syllabus,
+                                        include_partial=include_partial)
+    selected = list(coverage.questions.values())
+    counts = {"missing_coverage": coverage.missing, "excluded_partial": coverage.partial,
+              "excluded_coverage": coverage.excluded, "uncertain_coverage": coverage.uncertain}
     if not selected:
-        return PracticeResult(questions=[], failures=[])
+        return PracticeResult(questions=[], failures=[], **counts)
 
     batches = [selected[start:start + batch_size] for start in range(0, len(selected), batch_size)]
     accepted: set[str] = set()
@@ -356,4 +421,4 @@ def practice_pool(*, client: OpenAI, run_turn: TurnRunner, questions: Questions,
             except Exception as error:  # noqa: BLE001
                 failures.append(BatchFailure(number=number, question_ids=[q["id"] for q in batch],
                                              error=f"{type(error).__name__}: {error}"))
-    return PracticeResult(questions=[q for q in selected if q["id"] in accepted], failures=failures)
+    return PracticeResult(questions=[q for q in selected if q["id"] in accepted], failures=failures, **counts)

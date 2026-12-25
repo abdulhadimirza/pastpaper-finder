@@ -259,6 +259,8 @@ def retrieval_main() -> int:
     parser.add_argument("--syllabus", help="Path to the syllabus JSON file")
     parser.add_argument("--batch-size", type=int, default=20)
     parser.add_argument("--papers", type=int, nargs="+", help="Paper numbers to review")
+    parser.add_argument("--include-partial", action="store_true",
+                        help="Allow questions with some parts outside the selected syllabus")
     parser.add_argument("--chat", action="store_true", help="Open the original chat")
     args = parser.parse_args()
     if args.chat:
@@ -295,6 +297,19 @@ def retrieval_main() -> int:
         if not questions:
             print("No questions found for the selected papers.")
             return 0
+        coverage = retrieval.filter_syllabus_coverage(questions=questions, syllabus=syllabus,
+                                                      include_partial=args.include_partial)
+        if coverage.missing:
+            print(f"Excluded {coverage.missing} question(s) without coverage for {syllabus['years']}.")
+        if coverage.partial:
+            print(f"Excluded {coverage.partial} partial question(s). Use --include-partial to allow them.")
+        if coverage.excluded:
+            print(f"Excluded {coverage.excluded} question(s) outside the selected syllabus.")
+        if coverage.uncertain:
+            print(f"Excluded {coverage.uncertain} question(s) with uncertain syllabus coverage.")
+        if not coverage.questions:
+            print("No questions eligible for the selected syllabus.")
+            return 0
         student_difficulties = input("Describe what the student struggles with.\n> ").strip()
         if not student_difficulties:
             print("Enter at least one student difficulty.")
@@ -307,7 +322,7 @@ def retrieval_main() -> int:
             result = retrieval.practice_pool(client=client, run_turn=partial(run_turn, stop_after_tool=True),
                                              questions=questions,
                                              student_difficulties=student_difficulties, batch_size=args.batch_size, papers=papers,
-                                             syllabus=syllabus)
+                                             syllabus=syllabus, include_partial=args.include_partial)
         pool = result.questions
         for failure in result.failures:
             print(f"Batch {failure.number} failed ({', '.join(failure.question_ids)}): {failure.error}",
@@ -318,6 +333,9 @@ def retrieval_main() -> int:
         for question in pool:
             print(f"\n{question['id']} | {question['year']} | Paper {question['paper']} | Question {question['question_number']}")
             print(question["question_text"])
+            entry = question.get("syllabus_coverage", {}).get(syllabus["years"])
+            if entry and entry["status"] == "partial":
+                print(f"Partial syllabus coverage: {entry.get('reason', 'Some parts are outside the syllabus.')}")
         return 1 if result.failures else 0
     except (OSError, ValueError, RuntimeError, OpenAIError) as error:
         print(f"Review error: {error}", file=sys.stderr)

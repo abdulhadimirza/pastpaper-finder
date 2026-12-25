@@ -70,7 +70,8 @@ def test_cli_prints_partial_results(tmp_path, monkeypatch, capsys):
     """
     question = {"id": "one", "year": 2025, "paper": 1, "question_number": 1,
                 "question_text": "Solve x = 1.",
-                "skills": ["equations"], "solution_steps": ["Read x."]}
+                "skills": ["equations"], "solution_steps": ["Read x."],
+                "syllabus_coverage": {"2025-2027": {"status": "included"}}}
     path = tmp_path / "questions.jsonl"
     path.write_text(json.dumps(question), encoding="utf-8")
 

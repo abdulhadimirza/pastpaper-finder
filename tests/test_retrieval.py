@@ -108,7 +108,8 @@ def test_direct_review_runs_all_batches_in_parallel(monkeypatch):
     Returns:
         None. Verifies the expected behavior.
     """
-    questions = {str(i): {"id": str(i), "paper": 1} for i in range(45)}
+    questions = {str(i): {"id": str(i), "paper": 1,
+                          "syllabus_coverage": {"2025-2027": {"status": "included"}}} for i in range(45)}
     questions["other"] = {"id": "other", "paper": 2}
     barrier = Barrier(3, timeout=5)
     batches = []
@@ -139,7 +140,8 @@ def test_direct_review_returns_partial_results(monkeypatch):
     Returns:
         None. Verifies the expected behavior.
     """
-    questions = {str(i): {"id": str(i), "paper": 1} for i in range(5)}
+    questions = {str(i): {"id": str(i), "paper": 1,
+                          "syllabus_coverage": {"2025-2027": {"status": "included"}}} for i in range(5)}
 
     def review(**kwargs):
         """Simulate a batch review for the test.
