@@ -1,9 +1,9 @@
 <path/to/papers>
 (Corresponding mark schemes are in the same folders as the papers. Replace qp with ms.)
-<path/to/matching-syllabus.json>
+<path/to/target-syllabus-detailed.md>
 tmp/
 prompts/past_paper_to_jsonl.md
 
 Process each paper using the prompt and matching syllabus. Spawn subagents to
-process papers in parallel, giving each one the syllabus path and a separate
+process papers in parallel, giving each one the same target detailed Markdown path and a separate
 temporary subfolder under tmp/.

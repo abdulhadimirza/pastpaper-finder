@@ -1,7 +1,7 @@
 # Past paper to JSONL prompt
 
-Copy the prompt below into an AI chat and attach the past paper PDF and the
-matching Cambridge syllabus JSON from `syllabuses/`. Attach the matching mark
+Copy the prompt below into an AI chat and attach the past paper PDF and one
+target detailed syllabus Markdown file from `syllabuses/`. Attach the matching mark
 scheme if available.
 
 ---
@@ -9,8 +9,9 @@ scheme if available.
 Convert the attached past paper into a JSONL question dataset for a student
 practice retrieval app. The app uses question text, skills and solution steps to find
 questions that address a student's weaknesses. Read every page, including
-diagrams, graphs and tables. Use the attached syllabus JSON as the authority for
-paper numbers and as reference material for identifying specific skills.
+diagrams, graphs and tables. Use the attached detailed syllabus as the reference
+for identifying skills and classifying syllabus coverage. Read the paper number
+from the paper or filename.
 
 ## Extract questions
 
@@ -48,7 +49,7 @@ Use exactly these keys in every JSON object.
   Read the actual identifiers from the paper or filename. If any are missing,
   report what is needed to construct the ID instead of guessing.
 - `year` is the examination year as an integer.
-- `paper` is the integer paper number listed in the syllabus. Do not confuse
+- `paper` is the integer paper number on the paper. Do not confuse
   it with a variant number.
 - `question_number` is the printed question number, as an integer or string.
 - `question_text` is the full prompt with embedded diagram descriptions.
@@ -59,6 +60,16 @@ Use exactly these keys in every JSON object.
   parts, labelled by part where useful. Include calculations and final answers
   where applicable, or expected reasoning and marking points for written answers.
   Use the mark scheme if attached and check the answer independently.
+- `syllabus_coverage` is an object keyed by the target syllabus version from the
+  Markdown filename (for example, `2025-2027`). Its value contains `status` and
+  a nonempty `reason` explaining the classification.
+
+Classify each numbered question against the one supplied target syllabus. Check
+every subpart and the required methods and depth against the detailed objectives.
+Use `included` if all parts are within scope, `partial` if some are outside,
+`excluded` if all are outside, and `uncertain` if the syllabus evidence is
+insufficient. Identify affected parts in the reason when useful. Preserve the
+complete question and solution for every status.
 
 Use the syllabus to identify specific skills actually tested across the
 question's parts where useful. Describe the skills directly, using language
@@ -71,13 +82,14 @@ This maths example illustrates the format. Use the actual PDF contents and
 the attached syllabus for the selected subject.
 
 ~~~json
-{"id":"4024_s26_qp_22_Q2","year":2026,"paper":2,"question_number":2,"question_text":"Triangle ABC is shown below.\n[Diagram: AB and AC have matching tick marks. Angle BAC is labelled 40 degrees. B and C are joined by the base BC.]\nFind angle ABC.","skills":["angles in an isosceles triangle"],"solution_steps":["AB = AC, so angles ABC and BCA are equal.","Subtract 40 degrees from 180 degrees.","Divide 140 degrees by 2 to get 70 degrees."]}
+{"id":"4024_s26_qp_22_Q2","year":2026,"paper":2,"question_number":2,"question_text":"Triangle ABC is shown below.\n[Diagram: AB and AC have matching tick marks. Angle BAC is labelled 40 degrees. B and C are joined by the base BC.]\nFind angle ABC.","skills":["angles in an isosceles triangle"],"solution_steps":["AB = AC, so angles ABC and BCA are equal.","Subtract 40 degrees from 180 degrees.","Divide 140 degrees by 2 to get 70 degrees."],"syllabus_coverage":{"2025-2027":{"status":"included","reason":"The question uses angle properties of isosceles triangles."}}}
 ~~~
 
 ## Validate and deliver
 
 Check every numbered question against the PDF, every diagram against its image,
-all IDs for uniqueness, and paper numbers against the attached syllabus.
+all IDs for uniqueness, and paper numbers against the paper. Check that each
+coverage entry uses the supplied target version, a valid status and a nonempty reason.
 Ensure each record parses as JSON and contains all required fields. Write UTF-8
 JSONL with one complete JSON object per line, no surrounding array, no blank
 lines and no Markdown fences.
