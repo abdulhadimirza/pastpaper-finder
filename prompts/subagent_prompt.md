@@ -9,3 +9,6 @@ process papers in parallel, giving each one the same target detailed Markdown pa
 temporary subfolder under tmp/.
 
 If no subagents are available to process EVERY paper in parallel, then once a subagent finishes, start a new one for the next paper.
+
+Every paper will have its separate .jsonl file with the name same as the name of the paper, and place it in a flat file structure in the following folder:
+<path/to/folder>
