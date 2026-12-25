@@ -1,4 +1,7 @@
-Classify the questions in the supplied JSONL file against the attached detailed
+<path/to/syllabus-detailed>
+<path/to/files>
+
+Classify the questions in the supplied JSONL file(s) inside the given folder(s) against the attached detailed
 syllabus. Use the syllabus version in the Markdown filename (e.g. `2025-2027`).
 
 For each question, add or update `syllabus_coverage` using this structure:
