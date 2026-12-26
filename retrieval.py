@@ -458,3 +458,67 @@ def practice_pool(*, client: OpenAI, run_turn: TurnRunner, questions: Questions,
                 failures.append(BatchFailure(number=number, question_ids=[q["id"] for q in batch],
                                              error=f"{type(error).__name__}: {error}"))
     return PracticeResult(questions=[q for q in selected if q["id"] in accepted], failures=failures, **counts)
+
+
+@dataclass
+class PDFExport:
+    """Result of merging question PDFs."""
+
+    path: str | None
+    included: list[str]
+    skipped: list[str]
+
+
+def export_question_pdf(*, questions: list[Question], pdf_dir: str, output_path: str,
+                        overwrite: bool = False) -> PDFExport:
+    """Merge available question PDFs in selection order, reporting skipped IDs."""
+    from io import BytesIO
+    from pathlib import Path
+
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.errors import PyPdfError
+
+    folder = Path(pdf_dir)
+    destination = Path(output_path)
+    writer = PdfWriter()
+    included: list[str] = []
+    skipped: list[str] = []
+    for question in questions:
+        qid = question["id"]
+        if not qid or "/" in qid or "\\" in qid or qid in {".", ".."}:
+            skipped.append(qid)
+            continue
+        try:
+            reader = PdfReader(BytesIO((folder / f"{qid}.pdf").read_bytes()))
+            if reader.is_encrypted or not len(reader.pages):
+                skipped.append(qid)
+                continue
+            # Validate each source before adding it to the combined document.
+            single = PdfWriter()
+            single.append(reader)
+            buffer = BytesIO()
+            single.write(buffer)
+            buffer.seek(0)
+            writer.append(PdfReader(buffer))
+        except (OSError, ValueError, PyPdfError):
+            skipped.append(qid)
+            continue
+        included.append(qid)
+    if not included:
+        return PDFExport(None, included, skipped)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if overwrite:
+        stream = destination.open("wb")
+    else:
+        original = destination
+        number = 0
+        while True:
+            try:
+                stream = destination.open("xb")
+                break
+            except FileExistsError:
+                number += 1
+                destination = original.with_name(f"{original.stem} ({number}){original.suffix}")
+    with stream:
+        writer.write(stream)
+    return PDFExport(str(destination), included, skipped)

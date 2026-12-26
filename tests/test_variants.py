@@ -74,7 +74,7 @@ def test_cli_comma_separated_filters_and_skips_prompts(tmp_path, monkeypatch):
     path = tmp_path / "questions.jsonl"
     path.write_text("\n".join(map(json.dumps, records)), encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["main.py", "--syllabus", str(retrieval.DEFAULT_SYLLABUS_PATH),
-                                      "--data", str(path), "--papers", "1,2", "--variants", "1,3"])
+                                      "--data", str(path), "--papers", "1,2", "--variants", "1,3", "--output", "ids"])
     monkeypatch.setattr("builtins.input", lambda prompt: "equations" if prompt.startswith("Describe")
                         else pytest.fail(f"Unexpected prompt {prompt}"))
     monkeypatch.setattr(main, "get_api_key", lambda: "test")

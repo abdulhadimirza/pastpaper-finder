@@ -307,6 +307,16 @@ def prompt_variants(available: set[int]) -> set[int]:
     return prompt_numbers(label="variants", available=available, example="1,3")
 
 
+def prompt_output() -> str:
+    """Choose how to display the selected questions."""
+    print("Select output:\n  1. Question IDs\n  2. Generate PDF")
+    while True:
+        answer = input("Select output > ").strip()
+        if answer in {"1", "2"}:
+            return "ids" if answer == "1" else "pdf"
+        print("Enter 1 or 2.")
+
+
 def retrieval_main() -> int:
     """Run the interactive batch review CLI and return its exit code.
 
@@ -327,6 +337,10 @@ def retrieval_main() -> int:
     parser.add_argument("--variants", type=parse_number_list, help="Comma-separated variants to review, e.g. 1,3")
     parser.add_argument("--include-partial", action="store_true",
                         help="Allow questions with some parts outside the selected syllabus")
+    parser.add_argument("--output", choices=("ids", "pdf"), help="Output format; prompts if omitted")
+    parser.add_argument("--pdf-dir", type=Path, help="Directory containing question PDFs")
+    parser.add_argument("--output-path", type=Path, help="Destination PDF file")
+    parser.add_argument("--overwrite", action="store_true", help="Replace an existing output PDF")
     parser.add_argument("--chat", action="store_true", help="Open the original chat")
     args = parser.parse_args()
     if args.chat:
@@ -401,12 +415,32 @@ def retrieval_main() -> int:
         if not pool:
             print("No highly relevant questions found in successful batches." if result.failures
                   else "No highly relevant questions found.")
-        for question in pool:
-            print(f"\n{question['id']} | {question['year']} | Paper {question['paper']} | Question {question['question_number']}")
-            print(question["question_text"])
-            entry = question.get("syllabus_coverage", {}).get(syllabus["years"])
-            if entry and entry["status"] == "partial":
-                print(f"Partial syllabus coverage: {entry.get('reason', 'Some parts are outside the syllabus.')}")
+        if pool:
+            output = args.output or prompt_output()
+            if output == "ids":
+                for question in pool:
+                    print(question["id"])
+            else:
+                pdf_dir = args.pdf_dir
+                if pdf_dir is None:
+                    if code is None:
+                        raise ValueError("Use --pdf-dir for custom datasets without a subject code.")
+                    pdf_dir = subject_data.DATA / code / "question_pdfs"
+                default_path = Path("output") / f"practice_{code or 'questions'}.pdf"
+                output_path = args.output_path or (
+                    Path(prompt_path("Save PDF to", default_path)) if args.output is None else default_path
+                )
+                exported = retrieval.export_question_pdf(
+                    questions=pool, pdf_dir=str(pdf_dir), output_path=str(output_path), overwrite=args.overwrite
+                )
+                for qid in exported.skipped:
+                    print(f"Skipped missing or unreadable PDF: {qid}", file=sys.stderr)
+                if exported.path:
+                    print(f"PDF saved to {exported.path}")
+                    print(f"Questions included: {len(exported.included)}; skipped: {len(exported.skipped)}")
+                else:
+                    print("No PDFs available. No file generated.")
+                    return 1
         return 1 if result.failures else 0
     except (OSError, ValueError, RuntimeError, OpenAIError) as error:
         print(f"Review error: {error}", file=sys.stderr)

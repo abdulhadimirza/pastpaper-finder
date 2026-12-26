@@ -114,8 +114,8 @@ def test_cli_prints_partial_results(tmp_path, monkeypatch, capsys):
         return "equations"
 
     monkeypatch.setattr("builtins.input", respond)
-    monkeypatch.setattr(sys, "argv", ["main.py", "--syllabus", str(retrieval.DEFAULT_SYLLABUS_PATH), "--data", str(path), "--papers", "1", "--variants", "1"])
+    monkeypatch.setattr(sys, "argv", ["main.py", "--syllabus", str(retrieval.DEFAULT_SYLLABUS_PATH), "--data", str(path), "--papers", "1", "--variants", "1", "--output", "ids"])
     assert main.retrieval_main() == 1
     output = capsys.readouterr()
-    assert "Solve x = 1." in output.out
+    assert question["id"] in output.out
     assert "Batch 2 failed (two): unavailable" in output.err

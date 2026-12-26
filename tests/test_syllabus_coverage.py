@@ -126,7 +126,7 @@ def test_cli_partial_option_and_reason(tmp_path, monkeypatch, capsys, include_pa
     ]
     path = tmp_path / "questions.jsonl"
     path.write_text("\n".join(map(json.dumps, questions)), encoding="utf-8")
-    argv = ["main.py", "--syllabus", str(retrieval.DEFAULT_SYLLABUS_PATH), "--data", str(path), "--papers", "1", "--variants", "1"]
+    argv = ["main.py", "--syllabus", str(retrieval.DEFAULT_SYLLABUS_PATH), "--data", str(path), "--papers", "1", "--variants", "1", "--output", "ids"]
     if include_partial:
         argv.append("--include-partial")
 
@@ -144,7 +144,7 @@ def test_cli_partial_option_and_reason(tmp_path, monkeypatch, capsys, include_pa
     assert main.retrieval_main() == 0
     output = capsys.readouterr().out
     if include_partial:
-        assert "Part (b) uses matrices." in output
+        assert "b" in output.splitlines()
     else:
         assert "Excluded 1 partial question(s)" in output
-        assert "Part (b) uses matrices." not in output
+        assert "b" not in output.splitlines()
