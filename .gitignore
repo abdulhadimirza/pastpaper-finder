@@ -1,5 +1,6 @@
 data/
 *.pdf
+*.7z
 tmp/
 .codegraph/
 output/
