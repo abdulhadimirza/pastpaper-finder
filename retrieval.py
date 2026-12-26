@@ -469,9 +469,44 @@ class PDFExport:
     skipped: list[str]
 
 
+def _write_reference_index(writer, entries: list[tuple[str, int]], rows_per_page: int) -> None:
+    """Add index pages to a writer, using the final worksheet page numbers."""
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+    index_pages = (len(entries) + rows_per_page - 1) // rows_per_page
+    next_page = index_pages + 1
+    for start in range(0, len(entries), rows_per_page):
+        page = writer.add_blank_page(width=612, height=792)
+        font = DictionaryObject({
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Courier"),
+            NameObject("/Encoding"): NameObject("/WinAnsiEncoding"),
+        })
+        page[NameObject("/Resources")] = DictionaryObject({
+            NameObject("/Font"): DictionaryObject({NameObject("/F1"): writer._add_object(font)})
+        })
+
+        def line(text: str, y: int, size: float) -> str:
+            # Courier has a fixed width of 0.6 em. Fit long IDs within the margins.
+            size = min(size, 528 / (0.6 * max(len(text), 1)))
+            encoded = text.encode("cp1252", errors="replace").hex()
+            return f"BT /F1 {size:.3f} Tf 42 {y} Td <{encoded}> Tj ET\n"
+
+        commands = [line("Worksheet reference index", 748, 16)]
+        for offset, (qid, count) in enumerate(entries[start:start + rows_per_page]):
+            number = start + offset + 1
+            pages = f"Page {next_page}" if count == 1 else f"Pages {next_page}–{next_page + count - 1}"
+            commands.append(line(f"Question {number} | {qid} | {pages}", 708 - offset * 18, 10))
+            next_page += count
+        content = DecodedStreamObject()
+        content.set_data("".join(commands).encode("ascii"))
+        page[NameObject("/Contents")] = writer._add_object(content)
+
+
 def export_question_pdf(*, questions: list[Question], pdf_dir: str, output_path: str,
                         overwrite: bool = False) -> PDFExport:
-    """Merge available question PDFs in selection order, reporting skipped IDs."""
+    """Prepend a reference index to available question PDFs in selection order."""
     from io import BytesIO
     from pathlib import Path
 
@@ -480,9 +515,9 @@ def export_question_pdf(*, questions: list[Question], pdf_dir: str, output_path:
 
     folder = Path(pdf_dir)
     destination = Path(output_path)
-    writer = PdfWriter()
     included: list[str] = []
     skipped: list[str] = []
+    validated: list[tuple[str, BytesIO, int]] = []
     for question in questions:
         qid = question["id"]
         if not qid or "/" in qid or "\\" in qid or qid in {".", ".."}:
@@ -499,13 +534,23 @@ def export_question_pdf(*, questions: list[Question], pdf_dir: str, output_path:
             buffer = BytesIO()
             single.write(buffer)
             buffer.seek(0)
-            writer.append(PdfReader(buffer))
+            count = len(PdfReader(buffer).pages)
         except (OSError, ValueError, PyPdfError):
             skipped.append(qid)
             continue
         included.append(qid)
+        validated.append((qid, buffer, count))
     if not included:
         return PDFExport(None, included, skipped)
+    writer = PdfWriter()
+    _write_reference_index(writer, [(qid, count) for qid, _, count in validated], rows_per_page=36)
+    for _, buffer, _ in validated:
+        buffer.seek(0)
+        writer.append(PdfReader(buffer))
+    if overwrite and destination.exists():
+        if (destination.resolve().parent == folder.resolve()
+                or any(destination.samefile(source) for source in folder.glob("*.pdf") if source.is_file())):
+            raise ValueError("Output cannot overwrite a source PDF in the question directory.")
     destination.parent.mkdir(parents=True, exist_ok=True)
     if overwrite:
         stream = destination.open("wb")

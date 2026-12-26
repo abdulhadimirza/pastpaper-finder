@@ -1,8 +1,10 @@
+import hashlib
 import json
 import sys
 from contextlib import nullcontext
 
 from pypdf import PdfReader, PdfWriter
+from pypdf.generic import DecodedStreamObject, NameObject
 
 import main
 import retrieval
@@ -27,7 +29,10 @@ def test_export_preserves_order_and_all_pages_and_skips_bad_files(tmp_path):
     )
     assert result.included == ["second", "first"]
     assert result.skipped == ["missing", "broken"]
-    assert [int(page.mediabox.width) for page in PdfReader(destination).pages] == [103, 101, 102]
+    pages = PdfReader(destination).pages
+    assert [int(page.mediabox.width) for page in pages[1:]] == [103, 101, 102]
+    assert "Question 1 | second | Page 2" in pages[0].extract_text()
+    assert "Question 2 | first | Pages 3–4" in pages[0].extract_text()
     second = retrieval.export_question_pdf(questions=questions, pdf_dir=str(tmp_path), output_path=str(destination))
     third = retrieval.export_question_pdf(questions=questions, pdf_dir=str(tmp_path), output_path=str(destination))
     assert second.path == str(destination.with_name("practice (1).pdf"))
@@ -36,7 +41,7 @@ def test_export_preserves_order_and_all_pages_and_skips_bad_files(tmp_path):
         questions=[{"id": "second"}], pdf_dir=str(tmp_path), output_path=str(destination), overwrite=True
     )
     assert replaced.path == str(destination)
-    assert len(PdfReader(destination).pages) == 1
+    assert len(PdfReader(destination).pages) == 2
 
 
 def test_export_creates_nothing_when_all_files_missing(tmp_path):
@@ -77,5 +82,60 @@ def test_cli_exports_selected_pdf(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(main, "OpenAI", lambda **kwargs: nullcontext(None))
     monkeypatch.setattr(retrieval, "practice_pool", lambda **kwargs: retrieval.PracticeResult([question], []))
     assert main.retrieval_main() == 0
-    assert len(PdfReader(destination).pages) == 2
+    assert len(PdfReader(destination).pages) == 3
     assert "PDF saved" in capsys.readouterr().out
+
+
+def test_multiple_index_pages_and_unchanged_sources(tmp_path):
+    folder = tmp_path / "sources"
+    folder.mkdir()
+    ids = [f"4024_s18_qp_11_Q{i}" for i in range(1, 39)]
+    for qid in ids:
+        write_pdf(folder / f"{qid}.pdf", [100, 200] if qid == ids[0] else [100])
+    before = {path: hashlib.sha256(path.read_bytes()).digest() for path in folder.iterdir()}
+    destination = tmp_path / "worksheet.pdf"
+    result = retrieval.export_question_pdf(
+        questions=[{"id": qid} for qid in ids], pdf_dir=str(folder), output_path=str(destination)
+    )
+    pages = PdfReader(destination).pages
+    assert result.included == ids
+    assert len(pages) == 2 + 39
+    assert f"Question 1 | {ids[0]} | Pages 3–4" in pages[0].extract_text()
+    assert f"Question 37 | {ids[36]} | Page 40" in pages[1].extract_text()
+    assert f"Question 38 | {ids[37]} | Page 41" in pages[1].extract_text()
+    assert before == {path: hashlib.sha256(path.read_bytes()).digest() for path in folder.iterdir()}
+
+
+def test_overwrite_cannot_replace_source(tmp_path):
+    source = tmp_path / "original.pdf"
+    write_pdf(source, [100])
+    original = source.read_bytes()
+    import pytest
+
+    with pytest.raises(ValueError, match="source PDF"):
+        retrieval.export_question_pdf(
+            questions=[{"id": "original"}], pdf_dir=str(tmp_path), output_path=str(source), overwrite=True
+        )
+    assert source.read_bytes() == original
+
+
+def test_question_page_contents_and_geometry_are_preserved(tmp_path):
+    source = tmp_path / "original.pdf"
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=300, height=400)
+    page.rotate(90)
+    content = DecodedStreamObject()
+    content.set_data(b"q 10 20 30 40 re S Q")
+    page[NameObject("/Contents")] = writer._add_object(content)
+    with source.open("wb") as stream:
+        writer.write(stream)
+    original = source.read_bytes()
+    destination = tmp_path / "worksheet.pdf"
+    retrieval.export_question_pdf(
+        questions=[{"id": "original"}], pdf_dir=str(tmp_path), output_path=str(destination)
+    )
+    merged = PdfReader(destination).pages[1]
+    assert merged.get_contents().get_data() == content.get_data()
+    assert tuple(merged.mediabox) == (0, 0, 300, 400)
+    assert merged.rotation == 90
+    assert source.read_bytes() == original

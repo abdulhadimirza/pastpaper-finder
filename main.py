@@ -309,7 +309,7 @@ def prompt_variants(available: set[int]) -> set[int]:
 
 def prompt_output() -> str:
     """Choose how to display the selected questions."""
-    print("Select output:\n  1. Question IDs\n  2. Generate PDF")
+    print("Select output:\n  1. Question IDs\n  2. Generate PDF with reference index")
     while True:
         answer = input("Select output > ").strip()
         if answer in {"1", "2"}:
