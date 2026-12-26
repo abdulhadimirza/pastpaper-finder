@@ -1,7 +1,8 @@
-/data/
+data/
 *.pdf
 tmp/
 .codegraph/
+output/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
