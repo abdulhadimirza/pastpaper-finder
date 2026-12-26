@@ -100,6 +100,9 @@ def test_multiple_index_pages_and_unchanged_sources(tmp_path):
     pages = PdfReader(destination).pages
     assert result.included == ids
     assert len(pages) == 2 + 39
+    for page in pages[:2]:
+        assert abs(float(page.mediabox.width) - 595.28) < 0.01
+        assert abs(float(page.mediabox.height) - 841.89) < 0.01
     assert f"Question 1 | {ids[0]} | Pages 3–4" in pages[0].extract_text()
     assert f"Question 37 | {ids[36]} | Page 40" in pages[1].extract_text()
     assert f"Question 38 | {ids[37]} | Page 41" in pages[1].extract_text()

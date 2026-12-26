@@ -476,7 +476,7 @@ def _write_reference_index(writer, entries: list[tuple[str, int]], rows_per_page
     index_pages = (len(entries) + rows_per_page - 1) // rows_per_page
     next_page = index_pages + 1
     for start in range(0, len(entries), rows_per_page):
-        page = writer.add_blank_page(width=612, height=792)
+        page = writer.add_blank_page(width=595.28, height=841.89)  # A4 in PDF points
         font = DictionaryObject({
             NameObject("/Type"): NameObject("/Font"),
             NameObject("/Subtype"): NameObject("/Type1"),
@@ -489,15 +489,15 @@ def _write_reference_index(writer, entries: list[tuple[str, int]], rows_per_page
 
         def line(text: str, y: int, size: float) -> str:
             # Courier has a fixed width of 0.6 em. Fit long IDs within the margins.
-            size = min(size, 528 / (0.6 * max(len(text), 1)))
+            size = min(size, 511 / (0.6 * max(len(text), 1)))
             encoded = text.encode("cp1252", errors="replace").hex()
             return f"BT /F1 {size:.3f} Tf 42 {y} Td <{encoded}> Tj ET\n"
 
-        commands = [line("Worksheet reference index", 748, 16)]
+        commands = [line("Worksheet reference index", 798, 16)]
         for offset, (qid, count) in enumerate(entries[start:start + rows_per_page]):
             number = start + offset + 1
             pages = f"Page {next_page}" if count == 1 else f"Pages {next_page}–{next_page + count - 1}"
-            commands.append(line(f"Question {number} | {qid} | {pages}", 708 - offset * 18, 10))
+            commands.append(line(f"Question {number} | {qid} | {pages}", 758 - offset * 18, 10))
             next_page += count
         content = DecodedStreamObject()
         content.set_data("".join(commands).encode("ascii"))
