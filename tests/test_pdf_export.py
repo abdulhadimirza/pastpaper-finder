@@ -138,7 +138,46 @@ def test_question_page_contents_and_geometry_are_preserved(tmp_path):
         questions=[{"id": "original"}], pdf_dir=str(tmp_path), output_path=str(destination)
     )
     merged = PdfReader(destination).pages[1]
-    assert merged.get_contents().get_data() == content.get_data()
+    assert content.get_data() in merged.get_contents().get_data()
+    assert merged.extract_text().strip() == "2"
     assert tuple(merged.mediabox) == (0, 0, 300, 400)
     assert merged.rotation == 90
     assert source.read_bytes() == original
+
+
+def test_page_numbers_follow_visible_corners_for_rotated_cropped_pages():
+    from pypdf.generic import RectangleObject
+
+    writer = PdfWriter()
+    for rotation in (0, 90, 180, 270):
+        page = writer.add_blank_page(width=300, height=400)
+        page.cropbox = RectangleObject((20, 30, 280, 370))
+        page.rotate(rotation)
+    retrieval._number_pdf_pages(writer)
+    from io import BytesIO
+
+    output = BytesIO()
+    writer.write(output)
+    output.seek(0)
+    for number, page in enumerate(PdfReader(output).pages, 1):
+        positions = []
+
+        def capture(text, cm, tm, font, size, number=number, positions=positions):
+            if text.strip() == str(number):
+                x = tm[4] * cm[0] + tm[5] * cm[2] + cm[4]
+                y = tm[4] * cm[1] + tm[5] * cm[3] + cm[5]
+                positions.append((x, y, size))
+
+        assert page.extract_text(visitor_text=capture).strip() == str(number)
+        assert len(positions) == 1
+        x, y, size = positions[0]
+        displayed = {
+            0: (x - 20, y - 30),
+            90: (y - 30, 280 - x),
+            180: (280 - x, 370 - y),
+            270: (370 - y, x - 20),
+        }[page.rotation]
+        display_width = 340 if page.rotation in (90, 270) else 260
+        assert abs(displayed[0] - (display_width - 5 - 8 * 0.556)) < 0.001
+        assert abs(displayed[1] - 5) < 0.001
+        assert size == 8

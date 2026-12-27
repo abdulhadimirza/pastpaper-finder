@@ -504,6 +504,42 @@ def _write_reference_index(writer, entries: list[tuple[str, int]], rows_per_page
         page[NameObject("/Contents")] = writer._add_object(content)
 
 
+def _number_pdf_pages(writer) -> None:
+    """Stamp numbers at the visible bottom-right of every assembled page."""
+    from pypdf import PageObject, Transformation
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+    font = DictionaryObject({
+        NameObject("/Type"): NameObject("/Font"),
+        NameObject("/Subtype"): NameObject("/Type1"),
+        NameObject("/BaseFont"): NameObject("/Helvetica"),
+    })
+    for number, page in enumerate(writer.pages, 1):
+        box = page.cropbox
+        left, bottom = float(box.left), float(box.bottom)
+        width, height = float(box.width), float(box.height)
+        rotation = page.rotation % 360
+        display_width, display_height = (height, width) if rotation in (90, 270) else (width, height)
+        # Map the displayed page coordinates back to the original page coordinates.
+        transforms = {
+            0: (1, 0, 0, 1, left, bottom),
+            90: (0, 1, -1, 0, left + width, bottom),
+            180: (-1, 0, 0, -1, left + width, bottom + height),
+            270: (0, -1, 1, 0, left, bottom + height),
+        }
+        overlay = PageObject.create_blank_page(width=display_width, height=display_height)
+        overlay[NameObject("/Resources")] = DictionaryObject({
+            NameObject("/Font"): DictionaryObject({NameObject("/PageNumberFont"): font})
+        })
+        # Helvetica digits are 556 units wide per 1000 units of font size.
+        label = str(number)
+        x = display_width - 5 - len(label) * 8 * 0.556
+        content = DecodedStreamObject()
+        content.set_data(f"q 0 g BT /PageNumberFont 8 Tf 1 0 0 1 {x:.4f} 5 Tm ({label}) Tj ET Q\n".encode("ascii"))
+        overlay[NameObject("/Contents")] = content
+        page.merge_transformed_page(overlay, Transformation(transforms[rotation]))
+
+
 def export_question_pdf(*, questions: list[Question], pdf_dir: str, output_path: str,
                         overwrite: bool = False) -> PDFExport:
     """Prepend a reference index to available question PDFs in selection order."""
@@ -547,10 +583,12 @@ def export_question_pdf(*, questions: list[Question], pdf_dir: str, output_path:
     for _, buffer, _ in validated:
         buffer.seek(0)
         writer.append(PdfReader(buffer))
-    if overwrite and destination.exists():
-        if (destination.resolve().parent == folder.resolve()
-                or any(destination.samefile(source) for source in folder.glob("*.pdf") if source.is_file())):
-            raise ValueError("Output cannot overwrite a source PDF in the question directory.")
+    _number_pdf_pages(writer)
+    if overwrite and destination.exists() and (
+        destination.resolve().parent == folder.resolve()
+        or any(destination.samefile(source) for source in folder.glob("*.pdf") if source.is_file())
+    ):
+        raise ValueError("Output cannot overwrite a source PDF in the question directory.")
     destination.parent.mkdir(parents=True, exist_ok=True)
     if overwrite:
         stream = destination.open("wb")
