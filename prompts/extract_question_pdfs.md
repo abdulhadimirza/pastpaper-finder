@@ -27,11 +27,16 @@ boundary correction and verification have completed.
 
 ### Workflow
 
-1. Create a sorted paper manifest under `tmp/`. Process one paper per subagent,
-   using a unique `tmp/<run>/<paper-stem>/` folder for that agent's temporary
-   files and result report. Assign each paper exactly once. Treat source files
-   as read-only and write only within the assigned folder. Dispatch papers in
-   parallel when subagents are available, or use a local worker pool.
+1. Create a sorted paper manifest under `tmp/` before spawning subagents. Assign
+   each paper to exactly one subagent, providing its full source PDF and matching
+   JSONL paths. Spawn subagents in parallel for as many papers as possible,
+   with no fixed concurrency cap. Give each subagent a unique
+   `tmp/<run>/<paper-stem>/attempt-01/` folder for temporary files, extracted
+   PDFs and its result report. Source files are read-only. Subagents must write
+   only within their assigned folder and must never publish to the final folder.
+   Track each paper as pending, running, validated, partial or failed in the
+   manifest. Publish only after its subagent has finished and the coordinator
+   has independently checked the result report and validated outputs.
 2. Use the local PDF tools already available. Check the active Python environment for
    `pdfplumber`, `pypdfium2`, `pypdf` and Pillow, or equivalent PDF tools. Prefer
    existing dependencies and avoid downloading papers when local copies suffice.
@@ -57,7 +62,8 @@ boundary correction and verification have completed.
 6. Write each output only after its boundaries are validated. Record paper status and
    question count in the paper's work folder. Retry failures individually after
    inspecting the cause, using a fresh attempt folder after the previous worker
-   has stopped. Do not silently skip unmatched questions.
+   has stopped. Return specific validation errors to the retrying subagent.
+   Do not silently skip unmatched questions.
    Only the coordinator or finalizer publishes to
    `data/<subject>/question_pdfs/`. After workers finish, check for duplicate IDs
    and conflicting output paths, then publish validated files. Use separate
