@@ -13,4 +13,6 @@ Use this structure:
 
 Keep `topics` a flat array of strings. Include each topic and subtopic heading in source order, retaining its numbering and wording. Exclude objectives, notes and examples. Include all papers with their numbers and names. Ask for any required metadata absent from the supplied material.
 
-Return only valid JSON.
+If papers details are not available in PDF, ask me before responding.
+
+Return valid JSON formatted in a code block once you have all the information required to construct it.
