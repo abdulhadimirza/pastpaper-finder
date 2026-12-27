@@ -41,6 +41,7 @@ def test_cli_filters_before_api_or_embedding(tmp_path, monkeypatch, capsys):
                 "question_text": "Solve x = 1.",
                 "skills": ["equations"], "solution_steps": ["Read x."]}
     path.write_text(json.dumps(question), encoding="utf-8")
+    monkeypatch.setattr(main, "prompt_years", lambda: None)
     monkeypatch.setattr(sys, "argv", ["main.py", "--syllabus", str(retrieval.DEFAULT_SYLLABUS_PATH), "--data", str(path), "--papers", "2"])
     assert main.retrieval_main() == 0
     assert "No questions found for the selected papers" in capsys.readouterr().out
@@ -110,6 +111,8 @@ def test_cli_prints_partial_results(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(main, "get_api_key", lambda: "test")
     monkeypatch.setattr(retrieval, "practice_pool", review)
     def respond(prompt):
+        if prompt.startswith("Select years"):
+            return ""
         assert prompt == "Describe what the student struggles with.\n> "
         return "equations"
 

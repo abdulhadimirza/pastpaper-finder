@@ -75,7 +75,8 @@ def test_cli_comma_separated_filters_and_skips_prompts(tmp_path, monkeypatch):
     path.write_text("\n".join(map(json.dumps, records)), encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["main.py", "--syllabus", str(retrieval.DEFAULT_SYLLABUS_PATH),
                                       "--data", str(path), "--papers", "1,2", "--variants", "1,3", "--output", "ids"])
-    monkeypatch.setattr("builtins.input", lambda prompt: "equations" if prompt.startswith("Describe")
+    monkeypatch.setattr("builtins.input", lambda prompt: "" if prompt.startswith("Select years")
+                        else "equations" if prompt.startswith("Describe")
                         else pytest.fail(f"Unexpected prompt {prompt}"))
     monkeypatch.setattr(main, "get_api_key", lambda: "test")
     monkeypatch.setattr(main, "OpenAI", lambda **kwargs: nullcontext(None))

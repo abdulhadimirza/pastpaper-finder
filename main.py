@@ -300,6 +300,20 @@ def prompt_papers(available: dict[int, str]) -> set[int]:
     return prompt_numbers(label="papers", available=set(available), example="1,2")
 
 
+def prompt_years() -> range | None:
+    """Ask for an exam year or inclusive range, with Enter selecting all years."""
+    import retrieval
+
+    while True:
+        answer = input("Select years (e.g. 23-26 or 24; Enter for all) > ").strip()
+        if not answer:
+            return None
+        try:
+            return retrieval.parse_year_range(answer)
+        except ValueError as error:
+            print(error)
+
+
 def prompt_variants(available: set[int]) -> set[int]:
     """Ask which variants of the selected papers to review."""
     print("Available variants")
@@ -370,6 +384,10 @@ def retrieval_main() -> int:
         questions = retrieval.load_questions(path=data_path, syllabus=syllabus)
         if not questions:
             print("No questions found.")
+            return 0
+        questions = retrieval.filter_years(questions=questions, years=prompt_years())
+        if not questions:
+            print("No questions found for the selected years.")
             return 0
         if papers is None:
             papers = prompt_papers(syllabus["papers"])

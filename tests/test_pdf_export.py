@@ -77,7 +77,7 @@ def test_cli_exports_selected_pdf(tmp_path, monkeypatch, capsys):
         "--papers", "1", "--variants", "1", "--output", "pdf",
         "--pdf-dir", str(tmp_path), "--output-path", str(destination),
     ])
-    monkeypatch.setattr("builtins.input", lambda _: "equations")
+    monkeypatch.setattr("builtins.input", lambda prompt: "" if prompt.startswith("Select years") else "equations")
     monkeypatch.setattr(main, "get_api_key", lambda: "test")
     monkeypatch.setattr(main, "OpenAI", lambda **kwargs: nullcontext(None))
     monkeypatch.setattr(retrieval, "practice_pool", lambda **kwargs: retrieval.PracticeResult([question], []))

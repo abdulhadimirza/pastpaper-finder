@@ -82,6 +82,7 @@ def test_pool_filters_before_review_and_reports_counts(monkeypatch):
 
 
 def test_uncertain_is_valid_but_cli_excludes_it(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(main, "prompt_years", lambda: None)
     question = make_question("a", {"2025-2027": {"status": "uncertain", "reason": "Scope is unclear."}})
     path = tmp_path / "questions.jsonl"
     path.write_text(json.dumps(question), encoding="utf-8")
@@ -109,6 +110,7 @@ def test_partial_reason_sent_to_model():
 
 
 def test_cli_skips_api_when_coverage_missing(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(main, "prompt_years", lambda: None)
     path = tmp_path / "questions.jsonl"
     path.write_text(json.dumps(make_question("a")), encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["main.py", "--syllabus", str(retrieval.DEFAULT_SYLLABUS_PATH),
@@ -140,7 +142,7 @@ def test_cli_partial_option_and_reason(tmp_path, monkeypatch, capsys, include_pa
     monkeypatch.setattr(main, "get_api_key", lambda: "test")
     monkeypatch.setattr(main, "OpenAI", lambda **kwargs: nullcontext(None))
     monkeypatch.setattr(retrieval, "practice_pool", review)
-    monkeypatch.setattr("builtins.input", lambda _: "equations")
+    monkeypatch.setattr("builtins.input", lambda prompt: "" if prompt.startswith("Select years") else "equations")
     assert main.retrieval_main() == 0
     output = capsys.readouterr().out
     if include_partial:

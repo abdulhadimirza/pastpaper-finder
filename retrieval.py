@@ -1,6 +1,7 @@
 """Question loading and direct model review."""
 
 import json
+import re
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import ContextVar
@@ -142,6 +143,38 @@ def load_questions(*, path: str | Path, syllabus: Syllabus | None = None) -> Que
             except (KeyError, TypeError, ValueError) as error:
                 raise ValueError(f"{path}, line {line_number}: {error}") from error
     return questions
+
+
+def _year_number(value: str | int) -> int:
+    """Normalize a two or four digit exam year to a full year."""
+    if type(value) not in (str, int):
+        raise ValueError("Year must contain two or four digits.")
+    digits = str(value).strip()
+    if not re.fullmatch(r"[0-9]{2}|[0-9]{4}", digits):
+        raise ValueError("Year must contain two or four digits.")
+    year = int(digits) + (2000 if len(digits) == 2 else 0)
+    if not 1900 <= year <= 2099:
+        raise ValueError("Year must be between 1900 and 2099.")
+    return year
+
+
+def parse_year_range(value: str) -> range:
+    """Parse a single year or an inclusive range, such as 24 or 23-26."""
+    parts = value.strip().split("-")
+    if len(parts) not in (1, 2):
+        raise ValueError("Enter a year or range such as 24 or 23-26.")
+    start, end = _year_number(parts[0]), _year_number(parts[-1])
+    if start > end or end - start >= 100:
+        raise ValueError("Enter an ascending year range shorter than 100 years.")
+    return range(start, end + 1)
+
+
+def filter_years(*, questions: Questions, years: range | None) -> Questions:
+    """Keep questions in the selected years, preserving their order."""
+    if years is None:
+        return questions
+    return {qid: question for qid, question in questions.items()
+            if _year_number(question["year"]) in years}
 
 
 def select_papers(*, papers: Iterable[int], syllabus: Syllabus) -> set[int]:
