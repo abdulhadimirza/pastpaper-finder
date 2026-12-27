@@ -17,37 +17,21 @@ For each target subject, extract every complete question from each local questio
 
 ## Processing
 
-### Reuse the local helpers when present
-
-If present, inspect `tmp/extract_question_pdf.py` and `tmp/qp_extract/` for reusable
-helpers (`make_manifest.py`, `finalize.py`, `verify.py`). These are optional
-temporary artifacts. Check their subject lists, paths and platform dependencies before
-reuse. Adapt them to the requested subjects and use a fresh run directory. If absent,
-implement the workflow below with the available tools.
-
-For helpers with the same interface, use the following command sequence. Replace
-`<python>` with the available Python executable and other placeholders with actual
-paths. Run extraction once per paper through the bounded subagent pool. Run
-finalization after all boundary reports succeed, then verify the outputs.
-
-```text
-<python> -c "import pdfplumber, pypdfium2, pypdf, PIL"
-<python> <manifest-helper>
-<python> <extraction-helper> <paper-path> --work <run-directory>/<paper-stem>
-<python> <finalization-helper> --workers 4
-<python> <verification-helper>
-```
+Assume `tmp/` may be empty at the start of every run. Create any needed
+scripts, manifests and working folders for the current run. The source papers
+and JSONL files contain the required input data. Use available PDF tools for
+text positions, page rendering and PDF writing.
 
 The first pass may produce preliminary PDFs. Do not consider them final until
 boundary correction and verification have completed.
 
 ### Workflow
 
-1. Create a sorted paper manifest under `tmp/`. Process one paper per subagent, using
-   `tmp/<run>/<paper-stem>/` for that agent's temporary files and result report. Keep a
-   bounded number of agents/PDF processes active (start with 4–8), and dispatch the next
-   paper as each finishes. Do not launch all PDF processes at once. If subagents are
-   unavailable, use a bounded local worker pool.
+1. Create a sorted paper manifest under `tmp/`. Process one paper per subagent,
+   using a unique `tmp/<run>/<paper-stem>/` folder for that agent's temporary
+   files and result report. Assign each paper exactly once. Treat source files
+   as read-only and write only within the assigned folder. Dispatch papers in
+   parallel when subagents are available, or use a local worker pool.
 2. Use the local PDF tools already available. Check the active Python environment for
    `pdfplumber`, `pypdfium2`, `pypdf` and Pillow, or equivalent PDF tools. Prefer
    existing dependencies and avoid downloading papers when local copies suffice.
@@ -72,13 +56,19 @@ boundary correction and verification have completed.
    crop box across questions. A PDF crop box alone can leave neighboring text accessible.
 6. Write each output only after its boundaries are validated. Record paper status and
    question count in the paper's work folder. Retry failures individually after
-   inspecting the cause. Do not silently skip unmatched questions.
+   inspecting the cause, using a fresh attempt folder after the previous worker
+   has stopped. Do not silently skip unmatched questions.
+   Only the coordinator or finalizer publishes to
+   `data/<subject>/question_pdfs/`. After workers finish, check for duplicate IDs
+   and conflicting output paths, then publish validated files. Use separate
+   temporary files for publication and replace each destination only after
+   validation succeeds.
 
 ## Verification
 
 - Compare the complete expected ID set against the PDFs in each target folder. Check
   every PDF opens and has at least one nonblank page. Flag missing, extra or duplicate IDs.
-- Visually inspect samples from both subjects, including a shared page, a multi-page
+- Visually inspect samples from each target subject, including a shared page, a multi-page
   question, a diagram and an equation near a boundary. Check the first line and the end
   of each sample against the source. Fix and recheck any clipping or neighboring content.
 - Report paper and PDF counts per subject, unresolved errors and any rasterized pages.
