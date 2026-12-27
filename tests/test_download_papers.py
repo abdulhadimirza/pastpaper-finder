@@ -11,7 +11,9 @@ import download_papers as downloader
 def test_year_range():
     assert list(downloader.parse_year_range("18-26")) == list(range(2018, 2027))
     assert list(downloader.parse_year_range("2024 - 2024")) == [2024]
-    for value in ("26-18", "2024", "abc", "1900-2000"):
+    assert list(downloader.parse_year_range("24")) == [2024]
+    assert list(downloader.parse_year_range(" 2024 ")) == [2024]
+    for value in ("26-18", "", "24-", "abc", "1900-2000"):
         with pytest.raises(ValueError):
             downloader.parse_year_range(value)
 

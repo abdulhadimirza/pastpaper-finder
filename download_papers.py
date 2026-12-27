@@ -13,10 +13,12 @@ WORKERS = 8
 
 
 def parse_year_range(value: str) -> range:
-    match = re.fullmatch(r"\s*([0-9]{2}|[0-9]{4})\s*-\s*([0-9]{2}|[0-9]{4})\s*", value)
+    """Parse a single year or an inclusive range of years."""
+    match = re.fullmatch(r"\s*([0-9]{2}|[0-9]{4})(?:\s*-\s*([0-9]{2}|[0-9]{4}))?\s*", value)
     if not match:
-        raise ValueError("Enter a year range such as 18-26 or 2018-2026.")
-    start, end = (int(part) + (2000 if len(part) == 2 else 0) for part in match.groups())
+        raise ValueError("Enter a year or range such as 24 or 18-26.")
+    first, last = match.groups()
+    start, end = (int(part) + (2000 if len(part) == 2 else 0) for part in (first, last or first))
     if not 1900 <= start <= end <= 2099 or end - start >= 100:
         raise ValueError("Enter an ascending year range shorter than 100 years.")
     return range(start, end + 1)
@@ -76,7 +78,7 @@ def main() -> int:
         subject = input("Subject code (e.g. 4024): ").strip()
         if not re.fullmatch(r"[0-9]{4}", subject):
             raise ValueError("Subject code must contain four digits.")
-        years = parse_year_range(input("Year range (e.g. 18-26): "))
+        years = parse_year_range(input("Year or range (e.g. 24 or 18-26): "))
         papers = parse_numbers(input("Paper numbers (e.g. 1, 2, 4): "))
         variants = parse_numbers(input("Variants [1, 2, 3]: ").strip() or "1, 2, 3")
         return run_download(subject, years, papers, variants)
