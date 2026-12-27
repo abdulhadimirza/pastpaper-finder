@@ -1,105 +1,101 @@
 # Past paper to JSONL prompt
 
-Copy the prompt below into an AI chat and attach the past paper PDF and one
-target detailed syllabus Markdown file from `syllabuses/`. Attach the matching mark
-scheme if available.
+Convert the supplied past paper into a JSONL question dataset for a student practice retrieval app. The app uses question text, skills and solution steps to retrieve questions that address a student's weaknesses.
 
----
+## Inputs
 
-Convert the attached past paper into a JSONL question dataset for a student
-practice retrieval app. The app uses question text, skills and solution steps to find
-questions that address a student's weaknesses. Read every page, including
-diagrams, graphs and tables. Use the attached detailed syllabus as the reference
-for identifying skills and classifying syllabus coverage. Read the paper number
-from the paper or filename.
+- The question paper
+- The matching mark scheme, if available
+- One target detailed syllabus Markdown file
+- An assigned temporary output folder, if working as a subagent
+
+Read every question page, including diagrams, graphs and tables. Use the detailed syllabus to identify skills and classify syllabus coverage.
 
 ## Extract questions
 
-- Create one record per numbered question. Keep all its lettered or roman-numeral
-  parts together, in order, with their labels and instructions. Include necessary
-  shared context. Exclude cover pages, blank pages and general exam instructions.
-- Transcribe the full question accurately, including subject notation, units,
-  tables, given values and requested precision where applicable. Use clear
-  plain text notation, such as `x^2` or `H2O` where appropriate. Preserve meaningful
-  line breaks with JSON escapes (`\n`).
-- Put diagram descriptions directly in `question_text` where the diagram appears,
-  using `[Diagram: ...]`. Describe the exact visible structure so an LLM can
-  reconstruct the relationships. Include labels, connections, relative
-  positions, marked equal lengths or angles, parallel lines, right-angle
-  marks, shading, and all given measurements with units where applicable.
-- For graphs, describe axes, units, scales, plotted points, curves, intercepts,
-  open or closed endpoints and labelled features as shown. For tables, preserve
-  headers and entries with clear row and column associations. Describe
-  explicitly marked facts and distinguish them from approximate visual
-  placement. Never invent measurements or infer unmarked properties from
-  appearance. Do not include answers or solution hints in diagram descriptions.
-- If a page or diagram is unreadable, inspect it again if possible. If still
-  unreadable, report the question and missing information separately and omit
-  its record rather than guessing.
+- Create one record per printed numbered question. Keep all lettered and roman-numeral parts together, in order, with their labels and instructions.
+- Include shared context needed to answer the question. Exclude cover pages, blank pages and general exam instructions.
+- Transcribe the full question accurately, including notation, units, values, precision requirements and all multiple-choice options.
+- Use clear plain text notation, such as `x^2` or `H2O` where appropriate.
+- Preserve meaningful line breaks using JSON escapes (`\n`).
+- Check question boundaries against the paper. Numbered statements within a question are not separate questions.
+
+## Diagrams, graphs and tables
+
+- Put diagram descriptions directly in `question_text` where they appear, using `[Diagram: ...]`.
+- Describe visible labels, connections, relative positions, marked equalities, angles, shading and given measurements.
+- For graphs, describe axes, units, scales, plotted features, intercepts and endpoints as shown.
+- For tables, preserve headers and entries with clear row and column associations.
+- Describe multiple-choice diagrams individually, retaining their option labels.
+- Distinguish explicitly marked facts from approximate visual positions. Never invent measurements or infer unmarked properties.
+- Do not include answers or solution hints in diagram descriptions.
+- If text extraction loses notation, diagrams or layout, inspect the rendered page before transcribing.
+- If content remains unreadable after visual inspection, omit the affected record and report its question number and missing information separately. Mark the paper as partial.
 
 ## Output schema
 
 Use exactly these keys in every JSON object.
 
 - `id` is a unique string in the format
-  `<syllabus>_<session><year>_qp_<paper><variant>_Q<question>`, for example
-  `4024_s26_qp_22_Q2`. Here `4024` is the syllabus code, `s26` is the
-  May/June 2026 session, `22` is paper 2 variant 2, and `Q2` is question 2.
-  Use `m` for February/March, `s` for May/June and `w` for October/November.
-  Read the actual identifiers from the paper or filename. If any are missing,
-  report what is needed to construct the ID instead of guessing.
+  `<syllabus>_<session><year>_qp_<paper><variant>_Q<question>`.
+  Read identifiers from the paper or filename. Use `m` for February/March,
+  `s` for May/June and `w` for October/November.
 - `year` is the examination year as an integer.
-- `paper` is the integer paper number on the paper. Do not confuse
-  it with a variant number.
-- `variant` is the second digit of the paper code in the filename, as an
-  integer (e.g. `_qp_23` has variant 3).
+- `paper` is the integer paper number.
+- `variant` is the second digit of the paper code as an integer.
 - `question_number` is the printed question number, as an integer or string.
 - `question_text` is the full prompt with embedded diagram descriptions.
-- `skills` is a nonempty array of short, specific skills needed to answer the
-  question, such as `"balancing chemical equations"` or `"evaluating source reliability"`.
-  Choose skills that will help match student weaknesses.
-- `solution_steps` is a nonempty array of concise, correct guidance for all
-  parts, labelled by part where useful. Include calculations and final answers
-  where applicable, or expected reasoning and marking points for written answers.
-  Use the mark scheme if attached and check the answer independently.
-- `syllabus_coverage` is an object keyed by the target syllabus version from the
-  Markdown filename (for example, `2025-2027`). Its value contains `status`.
-  Include a nonempty `reason` only when the status is not `included`.
+- `skills` is a nonempty array of short, specific skills actually tested
+  across the question's parts. Avoid generic labels.
+- `solution_steps` is a nonempty array of concise, correct guidance for
+  all parts. Label parts where useful. Include calculations, final answers
+  or expected reasoning and marking points. For multiple-choice questions,
+  explain why the correct option is correct. An answer letter alone is
+  insufficient.
+- `syllabus_coverage` is an object keyed by the target syllabus version
+  from the Markdown filename. Its value contains `status` and, when
+  required, `reason`.
 
-Classify each numbered question against the one supplied target syllabus. Check
-every subpart and the required methods and depth against the detailed objectives.
-Use `included` if all parts are within scope, `partial` if some are outside,
-`excluded` if all are outside, and `uncertain` if the syllabus evidence is
-insufficient. Omit `reason` for `included` and identify affected parts in the
-reason for other statuses when useful. Preserve the
-complete question and solution for every status.
+Use the mark scheme to check answers independently. If identifiers are missing, report what is needed instead of guessing.
 
-Use the syllabus to identify specific skills actually tested across the
-question's parts where useful. Describe the skills directly, using language
-appropriate to the subject. Written responses may require source analysis,
-argumentation or evaluation.
+## Syllabus coverage
 
-## Example record
+Classify each numbered question against the supplied target syllabus. Check every subpart and the required methods and depth against the detailed objectives.
 
-This maths example illustrates the format. Use the actual PDF contents and
-the attached syllabus for the selected subject.
+- `included` if all parts are within scope. Omit `reason`.
+- `partial` if some parts are outside scope.
+- `excluded` if all parts are outside scope.
+- `uncertain` if the syllabus evidence is insufficient.
 
-~~~json
-{"id":"4024_s26_qp_22_Q2","year":2026,"paper":2,"variant":2,"question_number":2,"question_text":"Triangle ABC is shown below.\n[Diagram: AB and AC have matching tick marks. Angle BAC is labelled 40 degrees. B and C are joined by the base BC.]\nFind angle ABC.","skills":["angles in an isosceles triangle"],"solution_steps":["AB = AC, so angles ABC and BCA are equal.","Subtract 40 degrees from 180 degrees.","Divide 140 degrees by 2 to get 70 degrees."],"syllabus_coverage":{"2025-2027":{"status":"included"}}}
-~~~
+For every status except `included`, provide a nonempty `reason` identifying the relevant parts and syllabus limitation or uncertainty.
+
+Do not default questions to `included` without checking the objectives. Preserve the complete question and solution regardless of coverage status.
 
 ## Validate and deliver
 
-Check every numbered question against the PDF, every diagram against its image,
-all IDs for uniqueness, and paper numbers against the paper. Check that each
-coverage entry uses the supplied target version and a valid status. Require a
-nonempty reason for every status except `included`, which must omit it.
-Ensure each record parses as JSON and contains all required fields. Write UTF-8
-JSONL with one complete JSON object per line, no surrounding array, no blank
-lines and no Markdown fences.
+- Reconcile question numbers against the printed paper.
+- Check every question, diagram and table against its source.
+- Check solutions against the mark scheme and independently verify reasoning.
+- Check IDs for uniqueness and agreement with the paper identifiers.
+- Check required fields, nonempty skills and solution arrays.
+- Check coverage keys, statuses and reasons.
+- Write UTF-8 JSONL with one complete JSON object per line, no surrounding
+  array, no blank lines and no Markdown fences.
+- Write the complete file once. Never append to an existing output.
+- If assigned a temporary folder, write the candidate JSONL and all
+  intermediate files only inside that folder. Do not modify shared outputs
+  or another worker's files.
+- Read the saved JSONL back and parse every line to verify the final file.
+- Name the JSONL using the question paper's filename stem.
 
-If file creation is available, provide a downloadable `.jsonl` file named after
-the paper. Otherwise return the JSONL in a single code block for saving. If it
-exceeds the output limit, provide numbered consecutive chunks and state where
-to continue. Keep any warnings or missing-question report outside the file or
-code block. Report how many records were produced and any omitted questions.
+If file creation is unavailable, return the JSONL in a single code block. If it exceeds the output limit, provide numbered consecutive chunks and state where to continue.
+
+Report separately from the JSONL
+
+- Output path, if saved
+- Record count and unique ID count
+- Missing question numbers
+- Any unresolved diagram, solution or syllabus issues
+- Status as complete, partial or failed
+
+Mark the paper complete only when all printed questions are accounted for and validation has passed. Keep warnings and reports outside the JSONL.
