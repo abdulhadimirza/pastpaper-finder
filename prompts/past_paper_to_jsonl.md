@@ -19,6 +19,11 @@ Read every question page, including diagrams, graphs and tables. Use the detaile
 - Use clear plain text notation, such as `x^2` or `H2O` where appropriate.
 - Preserve meaningful line breaks using JSON escapes (`\n`).
 - Check question boundaries against the paper. Numbered statements within a question are not separate questions.
+- Determine the expected question count from the actual paper. Do not
+  assume a fixed count or count subparts separately.
+- Include continuation text and figures for questions spanning pages.
+- Preserve apparent source errors verbatim. Explain any ambiguity separately
+  rather than silently correcting the question.
 
 ## Diagrams, graphs and tables
 
@@ -30,6 +35,8 @@ Read every question page, including diagrams, graphs and tables. Use the detaile
 - Distinguish explicitly marked facts from approximate visual positions. Never invent measurements or infer unmarked properties.
 - Do not include answers or solution hints in diagram descriptions.
 - If text extraction loses notation, diagrams or layout, inspect the rendered page before transcribing.
+- Check that diagram descriptions contain enough information to answer the
+  question without seeing the original image.
 - If content remains unreadable after visual inspection, omit the affected record and report its question number and missing information separately. Mark the paper as partial.
 
 ## Output schema
@@ -55,6 +62,8 @@ Use exactly these keys in every JSON object.
 - `syllabus_coverage` is an object keyed by the target syllabus version
   from the Markdown filename. Its value contains `status` and, when
   required, `reason`.
+  Extract only the year range for the key, such as `2026-2028` from
+  `2026-2028-detailed.md`.
 
 Use the mark scheme to check answers independently. If identifiers are missing, report what is needed instead of guessing.
 
@@ -76,6 +85,8 @@ Do not default questions to `included` without checking the objectives. Preserve
 - Reconcile question numbers against the printed paper.
 - Check every question, diagram and table against its source.
 - Check solutions against the mark scheme and independently verify reasoning.
+- Check every multiple-choice option against the paper and confirm that
+  the explained answer matches the mark scheme's option letter.
 - Check IDs for uniqueness and agreement with the paper identifiers.
 - Check required fields, nonempty skills and solution arrays.
 - Check coverage keys, statuses and reasons.
@@ -87,6 +98,26 @@ Do not default questions to `included` without checking the objectives. Preserve
   or another worker's files.
 - Read the saved JSONL back and parse every line to verify the final file.
 - Name the JSONL using the question paper's filename stem.
+- Save `validation.json` alongside the candidate JSONL when working in an
+  assigned temporary folder. Use the format below.
+
+```json
+{
+  "status": "complete",
+  "source": "<question-paper-filename>",
+  "source_questions": 3,
+  "records": 3,
+  "unique_ids": 3,
+  "missing_question_numbers": [],
+  "unresolved_issues": []
+}
+```
+
+Replace the example values with the actual filename and counts. Use
+`complete`, `partial` or `failed` for `status`. Mark the paper complete
+only when all printed questions are accounted for and validation has passed.
+Record any unresolved diagram, solution or syllabus issues in
+`unresolved_issues`.
 
 If file creation is unavailable, return the JSONL in a single code block. If it exceeds the output limit, provide numbered consecutive chunks and state where to continue.
 
@@ -98,4 +129,4 @@ Report separately from the JSONL
 - Any unresolved diagram, solution or syllabus issues
 - Status as complete, partial or failed
 
-Mark the paper complete only when all printed questions are accounted for and validation has passed. Keep warnings and reports outside the JSONL.
+Keep warnings and reports outside the JSONL.
