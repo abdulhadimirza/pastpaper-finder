@@ -11,4 +11,4 @@ temporary subfolder under tmp/.
 If no subagents are available to process EVERY paper in parallel, then once a subagent finishes, start a new one for the next paper.
 
 Every paper will have its separate .jsonl file with the name same as the name of the paper, and place it in a flat file structure in the following folder:
-<path/to/folder>
+<path/to/questions/folder>
