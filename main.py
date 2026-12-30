@@ -1,3 +1,4 @@
+import argparse
 import json
 import os
 import sys
@@ -16,6 +17,7 @@ from openai.types.chat import (
     ChatCompletionToolParam,
 )
 
+import retrieval
 import subject_data
 from retrieval import Messages, ReasoningEffort, ToolHandler, review_batch_number
 
@@ -115,6 +117,17 @@ def print_exchange(label: str, value: object, *, summary: Callable[[], object]) 
         print(f"\n--- {prefix}{label} ---\n{formatted}", file=sys.stderr, flush=True)
 
 
+def execute_tool_call(call, tool_map: dict[str, Callable[..., object]]) -> tuple[str, bool]:
+    """Execute a function call and serialize its result for the conversation."""
+    try:
+        handler = tool_map[call.function.name]
+        arguments = json.loads(call.function.arguments)
+        result = handler(**arguments)
+        return json.dumps({"result": result}), True
+    except (KeyError, TypeError, ValueError) as error:
+        return json.dumps({"error": str(error)}), False
+
+
 def run_turn(*, client: OpenAI, messages: Messages,
              tools: list[ChatCompletionToolParam] | None = None,
              tool_map: dict[str, Callable[..., object]] | None = None,
@@ -166,14 +179,8 @@ def run_turn(*, client: OpenAI, messages: Messages,
         for call in message.tool_calls:
             if call.type != "function":
                 continue
-            try:
-                function = tool_map[call.function.name]
-                arguments = json.loads(call.function.arguments)
-                result = function(**arguments)
-                handled = True
-                content = json.dumps({"result": result})
-            except (KeyError, TypeError, ValueError) as error:
-                content = json.dumps({"error": str(error)})
+            content, succeeded = execute_tool_call(call, tool_map)
+            handled = handled or succeeded
             print_exchange(f"Tool result · {call.function.name}", json.loads(content) if DEBUG_MODE == "full" else None,
                            summary=partial(summarize_tool_result, content))
             messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
@@ -331,16 +338,8 @@ def prompt_output() -> str:
         print("Enter 1 or 2.")
 
 
-def retrieval_main() -> int:
-    """Run the interactive batch review CLI and return its exit code.
-
-    Returns:
-        The CLI exit code, with 1 indicating an error or incomplete review.
-    """
-    import argparse
-
-    import retrieval
-
+def parse_review_arguments():
+    """Define and parse the review CLI options."""
     parser = argparse.ArgumentParser(description="Find practice questions for a student's difficulties.")
     parser.add_argument("--subject", help="Subject code, e.g. 4024")
     parser.add_argument("--syllabus-version", help="Syllabus period, e.g. 2025-2027")
@@ -356,7 +355,57 @@ def retrieval_main() -> int:
     parser.add_argument("--output-path", type=Path, help="Destination PDF file")
     parser.add_argument("--overwrite", action="store_true", help="Replace an existing output PDF")
     parser.add_argument("--chat", action="store_true", help="Open the original chat")
-    args = parser.parse_args()
+    return parser, parser.parse_args()
+
+def report_coverage(coverage: retrieval.CoverageSelection, syllabus: retrieval.Syllabus) -> None:
+    """Report questions excluded by syllabus coverage."""
+    if coverage.missing:
+        print(f"Excluded {coverage.missing} question(s) without coverage for {syllabus['years']}.")
+    if coverage.partial:
+        print(f"Excluded {coverage.partial} partial question(s). Use --include-partial to allow them.")
+    if coverage.excluded:
+        print(f"Excluded {coverage.excluded} question(s) outside the selected syllabus.")
+    if coverage.uncertain:
+        print(f"Excluded {coverage.uncertain} question(s) with uncertain syllabus coverage.")
+
+
+def display_results(pool: list[retrieval.Question], args: argparse.Namespace, code: str | None) -> bool:
+    """Display selected IDs or export a worksheet."""
+    output = args.output or prompt_output()
+    if output == "ids":
+        for question in pool:
+            print(question["id"])
+    else:
+        pdf_dir = args.pdf_dir
+        if pdf_dir is None:
+            if code is None:
+                raise ValueError("Use --pdf-dir for custom datasets without a subject code.")
+            pdf_dir = subject_data.DATA / code / "question_pdfs"
+        default_path = Path("output") / f"practice_{code or 'questions'}.pdf"
+        output_path = args.output_path or (
+            Path(prompt_path("Save PDF to", default_path)) if args.output is None else default_path
+        )
+        exported = retrieval.export_question_pdf(
+            questions=pool, pdf_dir=str(pdf_dir), output_path=str(output_path), overwrite=args.overwrite
+        )
+        for question_id in exported.skipped:
+            print(f"Skipped missing or unreadable PDF: {question_id}", file=sys.stderr)
+        if exported.path:
+            print(f"PDF saved to {exported.path}")
+            print(f"Questions included: {len(exported.included)}; skipped: {len(exported.skipped)}")
+        else:
+            print("No PDFs available. No file generated.")
+            return False
+    return True
+
+
+def retrieval_main() -> int:
+    """Run the interactive batch review CLI and return its exit code.
+
+    Returns:
+        The CLI exit code, with 1 indicating an error or incomplete review.
+    """
+    parser, args = parse_review_arguments()
     if args.chat:
         return main()
     if not 1 <= args.batch_size <= retrieval.MAX_BATCH_SIZE:
@@ -401,14 +450,7 @@ def retrieval_main() -> int:
         questions = retrieval.filter_variants(questions=questions, variants=variants)
         coverage = retrieval.filter_syllabus_coverage(questions=questions, syllabus=syllabus,
                                                       include_partial=args.include_partial)
-        if coverage.missing:
-            print(f"Excluded {coverage.missing} question(s) without coverage for {syllabus['years']}.")
-        if coverage.partial:
-            print(f"Excluded {coverage.partial} partial question(s). Use --include-partial to allow them.")
-        if coverage.excluded:
-            print(f"Excluded {coverage.excluded} question(s) outside the selected syllabus.")
-        if coverage.uncertain:
-            print(f"Excluded {coverage.uncertain} question(s) with uncertain syllabus coverage.")
+        report_coverage(coverage, syllabus)
         if not coverage.questions:
             print("No questions eligible for the selected syllabus.")
             return 0
@@ -433,32 +475,8 @@ def retrieval_main() -> int:
         if not pool:
             print("No highly relevant questions found in successful batches." if result.failures
                   else "No highly relevant questions found.")
-        if pool:
-            output = args.output or prompt_output()
-            if output == "ids":
-                for question in pool:
-                    print(question["id"])
-            else:
-                pdf_dir = args.pdf_dir
-                if pdf_dir is None:
-                    if code is None:
-                        raise ValueError("Use --pdf-dir for custom datasets without a subject code.")
-                    pdf_dir = subject_data.DATA / code / "question_pdfs"
-                default_path = Path("output") / f"practice_{code or 'questions'}.pdf"
-                output_path = args.output_path or (
-                    Path(prompt_path("Save PDF to", default_path)) if args.output is None else default_path
-                )
-                exported = retrieval.export_question_pdf(
-                    questions=pool, pdf_dir=str(pdf_dir), output_path=str(output_path), overwrite=args.overwrite
-                )
-                for qid in exported.skipped:
-                    print(f"Skipped missing or unreadable PDF: {qid}", file=sys.stderr)
-                if exported.path:
-                    print(f"PDF saved to {exported.path}")
-                    print(f"Questions included: {len(exported.included)}; skipped: {len(exported.skipped)}")
-                else:
-                    print("No PDFs available. No file generated.")
-                    return 1
+        if pool and not display_results(pool, args, code):
+            return 1
         return 1 if result.failures else 0
     except (OSError, ValueError, RuntimeError, OpenAIError) as error:
         print(f"Review error: {error}", file=sys.stderr)

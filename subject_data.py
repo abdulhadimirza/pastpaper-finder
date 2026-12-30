@@ -60,9 +60,8 @@ def select_syllabus(code: str, version: str | None = None, *,
 
 
 
-def build_questions(code: str, syllabus: retrieval.Syllabus, *,
-                    root: Path = DATA, write: bool = True) -> tuple[Path, int]:
-    """Validate component files and optionally write a deterministic merged file."""
+def load_components(code: str, syllabus: retrieval.Syllabus, root: Path) -> retrieval.Questions:
+    """Load and validate the component files in deterministic order."""
     if not code.isascii() or not code.isdigit():
         raise ValueError(f"Invalid subject code: {code}")
     folder = root / code
@@ -73,26 +72,38 @@ def build_questions(code: str, syllabus: retrieval.Syllabus, *,
     for source in sources:
         if not source.name.startswith(f"{code}_"):
             raise ValueError(f"Unexpected subject in filename: {source.name}")
-        for qid, question in retrieval.load_questions(path=source, syllabus=syllabus).items():
-            if qid in questions:
-                raise ValueError(f"Duplicate question ID {qid} in {source}")
-            if not qid.startswith(source.stem + "_"):
-                raise ValueError(f"Question ID {qid} does not match component {source.stem}")
-            questions[qid] = question
-    output = folder / "derived" / "questions.jsonl"
+        for question_id, question in retrieval.load_questions(path=source, syllabus=syllabus).items():
+            if question_id in questions:
+                raise ValueError(f"Duplicate question ID {question_id} in {source}")
+            if not question_id.startswith(source.stem + "_"):
+                raise ValueError(f"Question ID {question_id} does not match component {source.stem}")
+            questions[question_id] = question
+    return questions
+
+
+def write_questions(output: Path, questions: retrieval.Questions) -> None:
+    """Write JSONL through a temporary file in the destination directory."""
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n",
+                                         dir=output.parent, delete=False) as stream:
+            temporary = Path(stream.name)
+            for question in questions.values():
+                stream.write(json.dumps(question, ensure_ascii=False) + "\n")
+        temporary.replace(output)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def build_questions(code: str, syllabus: retrieval.Syllabus, *,
+                    root: Path = DATA, write: bool = True) -> tuple[Path, int]:
+    """Validate component files and optionally write a deterministic merged file."""
+    questions = load_components(code, syllabus, root)
+    output = root / code / "derived" / "questions.jsonl"
     if write:
-        output.parent.mkdir(parents=True, exist_ok=True)
-        temporary = None
-        try:
-            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n",
-                                             dir=output.parent, delete=False) as stream:
-                temporary = Path(stream.name)
-                for question in questions.values():
-                    stream.write(json.dumps(question, ensure_ascii=False) + "\n")
-            temporary.replace(output)
-        finally:
-            if temporary is not None:
-                temporary.unlink(missing_ok=True)
+        write_questions(output, questions)
     return output, len(questions)
 
 
