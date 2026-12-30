@@ -121,3 +121,30 @@ for testing. Review rights before sharing exam material or syllabus text.
 ```powershell
 uv run pytest
 ```
+
+### Paper settings
+
+Dated syllabus JSON files can optionally set `topic_numbers`, `skills` and
+`solution_steps` on each paper. Omitted settings mean all topics and both
+fields are required. Topic numbers refer to the first number in each topic
+heading, including its subtopics.
+
+For Computer, put the full syllabus in `syllabuses/<code>/<years>.json` and
+configure its papers like this
+
+```json
+"papers": [
+  {"number": 1, "name": "Theory", "topic_numbers": [1, 2, 3, 4, 5, 6]},
+  {"number": 2, "name": "Problem Solving", "topic_numbers": [7, 8, 9, 10], "solution_steps": false}
+]
+```
+
+Use the actual paper names and topic numbering from your syllabus.
+Pakistan Studies and Islamiyat use the same dated syllabus JSON and detailed
+Markdown as other subjects. Set `skills` and `solution_steps` to false on
+each paper. Their JSONL records retain identifiers, `question_text` and
+`syllabus_coverage`. Put component files in `data/<code>/questions/`.
+
+When using the extraction prompt, supply the paper number, enabled fields
+and applicable topic numbers. Always provide the detailed syllabus for coverage classification. Review the generated records with
+`python subject_data.py --subject <code> --check`.

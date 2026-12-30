@@ -1,3 +1,5 @@
+Inputs include the target paper number and, where applicable, its allowed topic numbers. Use only the corresponding sections of the detailed syllabus, including their subtopics, when classifying coverage.
+
 <path/to/syllabus-detailed>
 <path/to/files>
 

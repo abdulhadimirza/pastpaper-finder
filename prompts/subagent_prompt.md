@@ -2,6 +2,7 @@
 (Corresponding mark schemes are in the same folders as the papers. Replace qp with ms.)
 
 <path/to/target-syllabus-detailed.md>
+<subject and paper settings: topic numbers and enabled fields>
 <path/to/temporary-folder>
 prompts/past_paper_to_jsonl.md
 <path/to/questions/folder>
@@ -10,7 +11,7 @@ Process every paper using the conversion prompt and target syllabus.
 
 - Build a manifest of all papers before spawning subagents.
 - Assign each paper to exactly one subagent, with its full source path,
-  matching mark scheme, target syllabus path and conversion prompt path.
+  matching mark scheme, target syllabus path, paper settings and conversion prompt path.
 - Give each subagent a unique temporary folder for its assigned paper.
 - Use a unique staging folder per paper and attempt. Never reuse an
   unfinished attempt's output as a completed result.

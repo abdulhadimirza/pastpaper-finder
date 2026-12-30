@@ -59,6 +59,7 @@ def select_syllabus(code: str, version: str | None = None, *,
     return matches[0]
 
 
+
 def build_questions(code: str, syllabus: retrieval.Syllabus, *,
                     root: Path = DATA, write: bool = True) -> tuple[Path, int]:
     """Validate component files and optionally write a deterministic merged file."""

@@ -6,10 +6,14 @@ Convert the supplied past paper into a JSONL question dataset for a student prac
 
 - The question paper
 - The matching mark scheme, if available
-- One target detailed syllabus Markdown file
+- The subject and paper number
+- The target detailed syllabus Markdown file and applicable topic numbers
+- The selected paper settings for skills and solution_steps
 - An assigned temporary output folder, if working as a subagent
 
-Read every question page, including diagrams, graphs and tables. Use the detailed syllabus to identify skills and classify syllabus coverage.
+Read every question page, including diagrams, graphs and tables. Use the detailed syllabus to identify skills when required and classify coverage for every question. Restrict syllabus references to the target paper's topics and their subtopics.
+
+Include the fields below only when enabled for the paper. Always include id, year, paper, variant, question_number and question_text. Omit disabled fields entirely. Do not emit empty arrays or placeholder coverage.
 
 ## Extract questions
 
@@ -41,7 +45,7 @@ Read every question page, including diagrams, graphs and tables. Use the detaile
 
 ## Output schema
 
-Use exactly these keys in every JSON object.
+Use these keys according to the paper settings above.
 
 - `id` is a unique string in the format
   `<syllabus>_<session><year>_qp_<paper><variant>_Q<question>`.
@@ -65,11 +69,11 @@ Use exactly these keys in every JSON object.
   Extract only the year range for the key, such as `2026-2028` from
   `2026-2028-detailed.md`.
 
-Use the mark scheme to check answers independently. If identifiers are missing, report what is needed instead of guessing.
+When solution_steps is enabled, use the mark scheme to check answers independently. If identifiers are missing, report what is needed instead of guessing.
 
 ## Syllabus coverage
 
-Classify each numbered question against the supplied target syllabus. Check every subpart and the required methods and depth against the detailed objectives.
+Always classify each numbered question against the supplied target syllabus sections for this paper. Check every subpart and the required methods and depth against the detailed objectives.
 
 - `included` if all parts are within scope. Omit `reason`.
 - `partial` if some parts are outside scope.
@@ -84,11 +88,12 @@ Do not default questions to `included` without checking the objectives. Preserve
 
 - Reconcile question numbers against the printed paper.
 - Check every question, diagram and table against its source.
-- Check solutions against the mark scheme and independently verify reasoning.
-- Check every multiple-choice option against the paper and confirm that
-  the explained answer matches the mark scheme's option letter.
+- When solutions are enabled, check them against the mark scheme and independently verify reasoning.
+- Check every multiple-choice option against the paper. When solutions are enabled,
+  confirm that the explained answer matches the mark scheme's option letter.
 - Check IDs for uniqueness and agreement with the paper identifiers.
-- Check required fields, nonempty skills and solution arrays.
+- Check required fields and nonempty arrays for enabled skills and solution steps.
+- Confirm disabled fields are absent.
 - Check coverage keys, statuses and reasons.
 - Write UTF-8 JSONL with one complete JSON object per line, no surrounding
   array, no blank lines and no Markdown fences.
